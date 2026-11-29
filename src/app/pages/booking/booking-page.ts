@@ -72,6 +72,12 @@ export class BookingPageComponent implements OnDestroy {
   /** Maps seat label → Firestore hold document ID for THIS session. */
   private readonly seatHoldIds = new Map<string, string>();
 
+  /** Active top tab */
+  readonly activeTab = signal<'book-ticket' | 'my-bookings' | 'default-info'>('book-ticket');
+
+  /** Signed-in user info for header display */
+  readonly currentUser = signal<{ displayName: string; email: string; photoURL: string | null } | null>(null);
+
   /** Payment modal state */
   readonly isPaymentOpen = signal(false);
   readonly pendingBooking = signal<{ booking: Booking; docId: string } | null>(null);
@@ -92,6 +98,7 @@ export class BookingPageComponent implements OnDestroy {
   readonly selectedTravelDate = signal<Date | null>(null);
   readonly selectedPackageName = signal<string>('City Explorer');
   readonly selectedBusType = signal<BusType | null>(null);
+  readonly selectedPassengers = signal<number>(1);
 
   // Dynamically calculate booked/occupied seats for the chosen package, date, and bus type
   readonly bookedSeats = computed(() => {
@@ -329,9 +336,19 @@ export class BookingPageComponent implements OnDestroy {
     this.bookingForm.get('travelDate')?.valueChanges.subscribe(val => this.selectedTravelDate.set(val));
     this.bookingForm.get('packageName')?.valueChanges.subscribe(val => this.selectedPackageName.set(val || ''));
     this.bookingForm.get('busType')?.valueChanges.subscribe(val => this.selectedBusType.set(val));
+    this.bookingForm.get('passengers')?.valueChanges.subscribe(val => this.selectedPassengers.set(Number(val) || 1));
 
     this.websiteData.user$.subscribe((user) => {
       this.userId.set(user?.uid ?? null);
+      this.currentUser.set(
+        user
+          ? {
+              displayName: user.displayName || user.email?.split('@')[0] || 'Traveler',
+              email: user.email || '',
+              photoURL: user.photoURL || null,
+            }
+          : null
+      );
       const email = user?.email;
       if (email) {
         // Load bookings history for this email in real time
@@ -483,6 +500,67 @@ export class BookingPageComponent implements OnDestroy {
     return diff > 0 ? new Array(diff) : [];
   }
 
+  get bookingStep(): 1 | 2 | 3 {
+    if (this.isPaymentOpen() || (this.bookingForm.valid && this.selectedSeats().length > 0)) {
+      return 3;
+    }
+    if (this.selectedSeats().length > 0) {
+      return 2;
+    }
+    return 1;
+  }
+
+  getFieldIcon(key: string): string {
+    switch (key) {
+      case 'fullName':
+        return 'fa-regular fa-user';
+      case 'mobileNumber':
+        return 'fa-solid fa-phone';
+      case 'email':
+        return 'fa-regular fa-envelope';
+      case 'aadhaarNumber':
+        return 'fa-regular fa-id-card';
+      case 'pickupLocation':
+      case 'dropLocation':
+      case 'address':
+        return 'fa-solid fa-location-dot';
+      case 'passengers':
+        return 'fa-solid fa-users';
+      case 'travelDate':
+      case 'returnDate':
+        return 'fa-regular fa-calendar';
+      case 'busType':
+        return 'fa-solid fa-bus';
+      case 'packageName':
+        return 'fa-solid fa-suitcase-rolling';
+      case 'paymentMethod':
+        return 'fa-regular fa-credit-card';
+      case 'specialRequests':
+        return 'fa-regular fa-pen-to-square';
+      default:
+        return 'fa-regular fa-circle-dot';
+    }
+  }
+
+  stepPassengers(delta: number): void {
+    const ctrl = this.bookingForm.get('passengers');
+    if (!ctrl) return;
+    const current = Number(ctrl.value) || 1;
+    const next = Math.min(40, Math.max(1, current + delta));
+    ctrl.setValue(next);
+    ctrl.markAsDirty();
+  }
+
+  getUserInitials(): string {
+    const name = this.currentUser()?.displayName || 'D';
+    return name
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((part) => part[0]?.toUpperCase() || '')
+      .join('') || 'D';
+  }
+
   getFieldOptions(field: BookingFieldConfig): string[] {
     if (field.key === 'packageName') {
       return this.packages().map((pkg) => pkg.name);
@@ -553,13 +631,14 @@ export class BookingPageComponent implements OnDestroy {
   }
 
   calculateFare(): number {
-    const values = this.bookingForm.value;
-    const basePackage = this.packages().find((pkg) => pkg.name === values.packageName);
+    const pkgName = this.selectedPackageName() || this.bookingForm.value.packageName;
+    const busType = this.selectedBusType() || this.bookingForm.value.busType;
+    const basePackage = this.packages().find((pkg) => pkg.name === pkgName);
     const packageFare = basePackage?.baseFare ?? 0;
-    const passengerCount = Number(values.passengers) || 1;
+    const passengerCount = this.selectedPassengers() || Number(this.bookingForm.value.passengers) || 1;
 
     let busSurcharge = 0;
-    switch (values.busType) {
+    switch (busType) {
       case 'AC Bus':
         busSurcharge = 320;
         break;
