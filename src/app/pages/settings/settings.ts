@@ -25,10 +25,11 @@ import {
   defaultThemeSettings,
 } from '../../core/services/website-data.service';
 import { DynamicSectionComponent } from '../../shared/dynamic-section/dynamic-section';
+import { AgentConfigComponent } from '../admin/agent-config/agent-config';
 
 @Component({
   selector: 'app-settings',
-  imports: [CommonModule, AsyncPipe, ReactiveFormsModule, RouterLink, DynamicSectionComponent, SliderModule, DialogModule],
+  imports: [CommonModule, AsyncPipe, ReactiveFormsModule, RouterLink, DynamicSectionComponent, AgentConfigComponent, SliderModule, DialogModule],
   templateUrl: './settings.html',
   styleUrl: './settings.scss',
 })
@@ -44,7 +45,7 @@ export class Settings {
   readonly themeSettings$ = this.websiteData.themeSettings$;
   readonly footerSettings$ = this.websiteData.footerSettings$;
   readonly headerSettings$ = this.websiteData.headerSettings$;
-  readonly activeTab = signal<'menus' | 'sections' | 'theme' | 'footer' | 'header'>('sections');
+  readonly activeTab = signal<'menus' | 'sections' | 'theme' | 'footer' | 'header' | 'agent-config'>('sections');
   readonly status = signal('');
   readonly uploadStatus = signal('');
   readonly excelStatus = signal('');

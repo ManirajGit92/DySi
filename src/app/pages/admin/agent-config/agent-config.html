@@ -1,0 +1,879 @@
+<div class="agent-config-page">
+  <!-- Hero Header Banner -->
+  <section class="ac-hero-banner">
+    <div class="ac-hero-copy">
+      <span class="ac-hero-icon"><i class="fa-solid fa-robot"></i></span>
+      <div>
+        <h1>Agent Configuration</h1>
+        <p>Configure your website AI agent (U2 Assistant) — appearance, behavior, knowledge, and chat settings.</p>
+      </div>
+    </div>
+    <div class="ac-hero-art" aria-hidden="true">
+      <svg viewBox="0 0 260 92" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <linearGradient id="acBotGrad" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#8b5cf6" stop-opacity="0.35" />
+            <stop offset="100%" stop-color="#6d28d9" stop-opacity="0.7" />
+          </linearGradient>
+        </defs>
+        <path d="M0 92 Q70 50 150 70 T260 40 L260 92 Z" fill="url(#acBotGrad)" />
+        <rect x="132" y="18" width="54" height="40" rx="14" fill="#312e81" stroke="#c4b5fd" stroke-width="2" />
+        <circle cx="150" cy="36" r="4" fill="#38bdf8" />
+        <circle cx="168" cy="36" r="4" fill="#38bdf8" />
+        <path d="M153 46 Q159 50 165 46" stroke="#c4b5fd" stroke-width="2" stroke-linecap="round" />
+        <rect x="196" y="24" width="44" height="24" rx="8" fill="rgba(255,255,255,0.28)" />
+      </svg>
+    </div>
+  </section>
+
+  <!-- 9 Configuration Tabs -->
+  <nav class="ac-tabs-bar" role="tablist" aria-label="Agent configuration sections">
+    @for (tab of tabs; track tab.id) {
+      <button
+        type="button"
+        class="ac-tab-btn"
+        [class.active]="activeTab() === tab.id"
+        (click)="activeTab.set(tab.id)"
+      >
+        <i [class]="tab.icon"></i>
+        <span>{{ tab.label }}</span>
+      </button>
+    }
+  </nav>
+
+  @if (toastMessage()) {
+    <div class="ac-toast" [class]="'ac-toast--' + toastType()">
+      <i class="fa-solid" [class.fa-circle-check]="toastType() === 'success'" [class.fa-triangle-exclamation]="toastType() === 'error'" [class.fa-circle-info]="toastType() === 'info'"></i>
+      <span>{{ toastMessage() }}</span>
+    </div>
+  }
+
+  <!-- Main 2-Column Workspace: Config Controls (Left) + Live Preview (Right) -->
+  <div class="ac-workspace">
+    <form [formGroup]="form" class="ac-controls-col">
+
+      <!-- ==================== TAB 1: GENERAL / IDENTITY ==================== -->
+      @if (activeTab() === 'general') {
+        <section class="ac-card">
+          <div class="ac-card-head">
+            <div class="ac-card-title">
+              <i class="fa-regular fa-user"></i>
+              <h2>Agent Identity</h2>
+            </div>
+            <label class="ac-switch">
+              <input type="checkbox" formControlName="enabled" />
+              <span class="ac-switch-track"></span>
+              <span class="ac-switch-text">{{ form.controls.enabled.value ? 'Agent Enabled' : 'Agent Disabled' }}</span>
+            </label>
+          </div>
+
+          <div class="identity-grid">
+            <div class="identity-fields">
+              <div class="ac-field">
+                <label>Agent Name <span class="req">*</span></label>
+                <input formControlName="name" placeholder="e.g. U2 Assistant" />
+                @if (form.controls.name.invalid && form.controls.name.touched) {
+                  <small class="err-msg">Agent Name is required.</small>
+                }
+              </div>
+
+              <div class="ac-field">
+                <label>Agent Description / Subtitle</label>
+                <input formControlName="description" placeholder="How can I help you today?" />
+              </div>
+
+              <div class="ac-field">
+                <label>Greeting Bubble Message <span class="req">*</span></label>
+                <input formControlName="greetingMessage" placeholder="Hi! Ask me anything about U2 Tools" />
+              </div>
+
+              <div class="ac-field">
+                <label>Welcome Message <span class="req">*</span></label>
+                <textarea rows="3" formControlName="welcomeMessage" placeholder="Displayed when users first open the chat"></textarea>
+                <span class="char-count">{{ (form.controls.welcomeMessage.value || '').length }} / 500</span>
+              </div>
+
+              <div class="ac-field">
+                <label>Offline Message</label>
+                <textarea rows="2" formControlName="offlineMessage" placeholder="Displayed when the agent is unavailable"></textarea>
+              </div>
+            </div>
+
+            <!-- Avatar Upload Box -->
+            <div class="avatar-upload-panel">
+              <span class="avatar-label">Agent Avatar</span>
+              <div class="avatar-preview-ring">
+                @if (form.controls.avatarUrl.value) {
+                  <img [src]="form.controls.avatarUrl.value" alt="Agent Avatar" />
+                } @else {
+                  <span class="avatar-initials">U2</span>
+                }
+              </div>
+              <button type="button" class="ac-btn ac-btn--outline ac-btn--sm" [disabled]="isUploading()" (click)="agentAvatarInput.click()">
+                <i class="fa-solid fa-upload"></i> {{ isUploading() ? 'Uploading...' : 'Change' }}
+              </button>
+              <button type="button" class="ac-btn ac-btn--danger ac-btn--sm" (click)="removeAvatar()">
+                <i class="fa-regular fa-trash-can"></i> Remove
+              </button>
+              <input #agentAvatarInput type="file" accept="image/*" hidden (change)="uploadAvatar($event)" />
+            </div>
+          </div>
+        </section>
+
+        <!-- Quick Overview Cards in General Tab -->
+        <div class="ac-overview-grid">
+          <section class="ac-card ac-mini-card">
+            <div class="ac-card-head">
+              <div class="ac-card-title"><i class="fa-solid fa-layer-group"></i><h3>AI Model</h3></div>
+              <button type="button" class="ac-link-btn" (click)="activeTab.set('ai')">Configure →</button>
+            </div>
+            <p class="mini-summary"><strong>Provider:</strong> {{ form.controls.provider.value }}</p>
+            <p class="mini-summary"><strong>Model:</strong> {{ form.controls.model.value }}</p>
+          </section>
+
+          <section class="ac-card ac-mini-card">
+            <div class="ac-card-head">
+              <div class="ac-card-title"><i class="fa-regular fa-comment-dots"></i><h3>Chat Behavior</h3></div>
+              <button type="button" class="ac-link-btn" (click)="activeTab.set('behavior')">Configure →</button>
+            </div>
+            <p class="mini-summary"><strong>Mode:</strong> {{ form.controls.responseMode.value }}</p>
+            <p class="mini-summary"><strong>Style:</strong> {{ form.controls.responseStyle.value }}</p>
+          </section>
+
+          <section class="ac-card ac-mini-card">
+            <div class="ac-card-head">
+              <div class="ac-card-title"><i class="fa-solid fa-headset"></i><h3>Human Support</h3></div>
+              <button type="button" class="ac-link-btn" (click)="activeTab.set('human')">Configure →</button>
+            </div>
+            <p class="mini-summary"><strong>Handoff:</strong> {{ form.controls.humanEnabled.value ? 'Enabled' : 'Disabled' }}</p>
+            <p class="mini-summary"><strong>Team:</strong> {{ form.controls.assignedTeam.value }}</p>
+          </section>
+        </div>
+      }
+
+      <!-- ==================== TAB 2: AI & KNOWLEDGE ==================== -->
+      @if (activeTab() === 'ai') {
+        <section class="ac-card">
+          <div class="ac-card-head">
+            <div class="ac-card-title">
+              <i class="fa-solid fa-microchip"></i>
+              <h2>AI Provider &amp; Model</h2>
+            </div>
+          </div>
+
+          <div class="ac-grid-2">
+            <div class="ac-field">
+              <label>AI Provider</label>
+              <select formControlName="provider">
+                @for (p of providerOptions; track p.id) {
+                  <option [value]="p.id">{{ p.label }}</option>
+                }
+              </select>
+            </div>
+
+            <div class="ac-field">
+              <label>Model Selection</label>
+              <select formControlName="model">
+                @for (m of availableModels(); track m.id) {
+                  <option [value]="m.id">{{ m.label }}</option>
+                }
+              </select>
+            </div>
+          </div>
+        </section>
+
+        <section class="ac-card">
+          <div class="ac-card-head">
+            <div class="ac-card-title">
+              <i class="fa-solid fa-book-open"></i>
+              <h2>Knowledge Sources</h2>
+            </div>
+          </div>
+
+          <div class="ac-checks-grid">
+            <label class="ac-check-row"><input type="checkbox" formControlName="ksWebsiteContent" /> <span>Website Sections &amp; Content (Sections, Menus, Pages)</span></label>
+            <label class="ac-check-row"><input type="checkbox" formControlName="ksUploadedDocuments" /> <span>Uploaded Documents (PDF, DOC, DOCX)</span></label>
+            <label class="ac-check-row"><input type="checkbox" formControlName="ksFaqs" /> <span>Frequently Asked Questions (FAQs)</span></label>
+            <label class="ac-check-row"><input type="checkbox" formControlName="ksCustomKb" /> <span>Custom Knowledge Base Text</span></label>
+            <label class="ac-check-row"><input type="checkbox" formControlName="ksExternalUrls" /> <span>External URL / API Sources</span></label>
+          </div>
+
+          <!-- Document Uploader -->
+          <div class="kb-subblock">
+            <div class="kb-subhead">
+              <h4>Uploaded Documents</h4>
+              <button type="button" class="ac-btn ac-btn--outline ac-btn--sm" [disabled]="isUploading()" (click)="kbDocInput.click()">
+                <i class="fa-solid fa-file-arrow-up"></i> Upload Document
+              </button>
+              <input #kbDocInput type="file" accept=".pdf,.doc,.docx,.txt" hidden (change)="uploadKnowledgeDoc($event)" />
+            </div>
+            @if (documents().length) {
+              <div class="kb-list">
+                @for (d of documents(); track d.id) {
+                  <div class="kb-item">
+                    <span><i class="fa-regular fa-file-lines"></i> <strong>{{ d.name }}</strong> ({{ d.size }})</span>
+                    <button type="button" class="kb-del-btn" (click)="removeKnowledgeDoc(d.id)"><i class="fa-regular fa-trash-can"></i></button>
+                  </div>
+                }
+              </div>
+            } @else {
+              <p class="kb-empty">No documents uploaded yet.</p>
+            }
+          </div>
+
+          <!-- External URLs -->
+          <div class="kb-subblock">
+            <h4>External URL / API Sources</h4>
+            <div class="kb-url-row">
+              <input [ngModel]="newUrlTitle()" (ngModelChange)="newUrlTitle.set($event)" [ngModelOptions]="{standalone: true}" placeholder="Source Label (e.g. Pricing Docs)" />
+              <input [ngModel]="newUrlValue()" (ngModelChange)="newUrlValue.set($event)" [ngModelOptions]="{standalone: true}" placeholder="https://..." />
+              <button type="button" class="ac-btn ac-btn--primary ac-btn--sm" (click)="addExternalUrl()"><i class="fa-solid fa-plus"></i> Add</button>
+            </div>
+            @if (externalLinks().length) {
+              <div class="kb-list">
+                @for (u of externalLinks(); track u.id) {
+                  <div class="kb-item">
+                    <span><i class="fa-solid fa-link"></i> <strong>{{ u.title }}</strong> — {{ u.url }}</span>
+                    <button type="button" class="kb-del-btn" (click)="removeExternalUrl(u.id)"><i class="fa-regular fa-trash-can"></i></button>
+                  </div>
+                }
+              </div>
+            }
+          </div>
+
+          <!-- Custom Knowledge Text -->
+          <div class="ac-field">
+            <label>Custom Knowledge Base Notes</label>
+            <textarea rows="4" formControlName="customKnowledgeText" placeholder="Add company policies, pricing highlights, or domain-specific instructions..."></textarea>
+          </div>
+        </section>
+      }
+
+      <!-- ==================== TAB 3: CHAT BEHAVIOR ==================== -->
+      @if (activeTab() === 'behavior') {
+        <section class="ac-card">
+          <div class="ac-card-head">
+            <div class="ac-card-title">
+              <i class="fa-regular fa-comment-dots"></i>
+              <h2>Chat Behavior &amp; Response Mode</h2>
+            </div>
+          </div>
+
+          <div class="ac-field">
+            <label>Response Mode</label>
+            <div class="radio-pill-group">
+              <label class="radio-pill" [class.active]="form.controls.responseMode.value === 'ai-only'">
+                <input type="radio" formControlName="responseMode" value="ai-only" />
+                <span>AI Only</span>
+              </label>
+              <label class="radio-pill" [class.active]="form.controls.responseMode.value === 'human-only'">
+                <input type="radio" formControlName="responseMode" value="human-only" />
+                <span>Human Only</span>
+              </label>
+              <label class="radio-pill" [class.active]="form.controls.responseMode.value === 'ai-human'">
+                <input type="radio" formControlName="responseMode" value="ai-human" />
+                <span>AI + Human (Recommended)</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="ac-grid-2">
+            <div class="ac-field">
+              <label>Response Style</label>
+              <select formControlName="responseStyle">
+                <option value="friendly">Friendly &amp; Helpful</option>
+                <option value="professional">Professional</option>
+                <option value="casual">Casual</option>
+                <option value="concise">Concise</option>
+                <option value="detailed">Detailed</option>
+              </select>
+            </div>
+
+            <div class="ac-field">
+              <label>Response Language</label>
+              <select formControlName="language">
+                @for (lang of languages; track lang) {
+                  <option [value]="lang">{{ lang }}</option>
+                }
+              </select>
+            </div>
+          </div>
+
+          <div class="ac-grid-2">
+            <div class="ac-field">
+              <label>Max Response Length: <strong>{{ form.controls.maxResponseLength.value }} words</strong></label>
+              <input type="range" min="50" max="800" step="25" formControlName="maxResponseLength" class="ac-range" />
+            </div>
+
+            <div class="ac-field">
+              <label>Response Timeout (seconds)</label>
+              <input type="number" min="5" max="120" formControlName="responseTimeout" />
+            </div>
+          </div>
+
+          <div class="ac-toggles-grid">
+            <label class="ac-toggle-card">
+              <span>Auto-detect user language</span>
+              <input type="checkbox" formControlName="autoDetectLanguage" />
+              <span class="ac-switch-track"></span>
+            </label>
+            <label class="ac-toggle-card">
+              <span>Enable typing indicator</span>
+              <input type="checkbox" formControlName="behaviorTypingIndicator" />
+              <span class="ac-switch-track"></span>
+            </label>
+            <label class="ac-toggle-card">
+              <span>Enable conversation memory</span>
+              <input type="checkbox" formControlName="behaviorMemory" />
+              <span class="ac-switch-track"></span>
+            </label>
+            <label class="ac-toggle-card">
+              <span>Enable suggested questions</span>
+              <input type="checkbox" formControlName="behaviorSuggestedQuestions" />
+              <span class="ac-switch-track"></span>
+            </label>
+            <label class="ac-toggle-card">
+              <span>Enable contextual responses</span>
+              <input type="checkbox" formControlName="contextualResponses" />
+              <span class="ac-switch-track"></span>
+            </label>
+          </div>
+        </section>
+      }
+
+      <!-- ==================== TAB 4: HUMAN SUPPORT ==================== -->
+      @if (activeTab() === 'human') {
+        <section class="ac-card">
+          <div class="ac-card-head">
+            <div class="ac-card-title">
+              <i class="fa-solid fa-headset"></i>
+              <h2>Human Support Handoff</h2>
+            </div>
+            <label class="ac-switch">
+              <input type="checkbox" formControlName="humanEnabled" />
+              <span class="ac-switch-track"></span>
+              <span class="ac-switch-text">{{ form.controls.humanEnabled.value ? 'Enabled' : 'Disabled' }}</span>
+            </label>
+          </div>
+
+          <div class="info-callout">
+            <i class="fa-solid fa-circle-info"></i>
+            <span>When escalated, the support team seamlessly continues the existing conversation without creating a new thread or losing chat history.</span>
+          </div>
+
+          <div class="ac-field">
+            <label>Escalation Conditions</label>
+            <div class="ac-checks-grid">
+              <label class="ac-check-row"><input type="checkbox" formControlName="escUserRequest" /> <span>When the user requests human support</span></label>
+              <label class="ac-check-row"><input type="checkbox" formControlName="escAiCannotAnswer" /> <span>When AI cannot answer accurately</span></label>
+              <label class="ac-check-row"><input type="checkbox" formControlName="escUserDissatisfied" /> <span>When user expresses dissatisfaction</span></label>
+              <label class="ac-check-row"><input type="checkbox" formControlName="escKeywordDetected" /> <span>When specific keywords are detected</span></label>
+            </div>
+          </div>
+
+          <div class="ac-field">
+            <label>Escalation Trigger Keywords (comma separated)</label>
+            <input formControlName="escalationKeywords" placeholder="refund, urgent, manager, complaint" />
+          </div>
+
+          <div class="ac-grid-2">
+            <div class="ac-field">
+              <label>Assign Support Team</label>
+              <select formControlName="assignedTeam">
+                <option value="Support Team">Support Team</option>
+                <option value="Sales & Onboarding">Sales &amp; Onboarding</option>
+                <option value="Technical Engineering">Technical Engineering</option>
+                <option value="Bookings Desk">Bookings Desk</option>
+              </select>
+            </div>
+            <div class="ac-field">
+              <label>Assigned Support Agents</label>
+              <input formControlName="assignedAgents" placeholder="Maniraj, Support Desk" />
+            </div>
+          </div>
+
+          <div class="ac-field">
+            <label>Support Working Hours</label>
+            <input formControlName="humanWorkingHours" placeholder="Mon–Fri, 9:00 AM – 6:00 PM IST" />
+          </div>
+
+          <div class="ac-field">
+            <label>Notify Team Via</label>
+            <div class="notify-row">
+              <label class="ac-check-row"><input type="checkbox" formControlName="notifyEmail" /> <span>Email</span></label>
+              <label class="ac-check-row"><input type="checkbox" formControlName="notifyInApp" /> <span>In-App</span></label>
+              <label class="ac-check-row"><input type="checkbox" formControlName="notifyTeams" /> <span>Microsoft Teams</span></label>
+              <label class="ac-check-row"><input type="checkbox" formControlName="notifySlack" /> <span>Slack</span></label>
+            </div>
+          </div>
+        </section>
+      }
+
+      <!-- ==================== TAB 5: CHAT EXPERIENCE ==================== -->
+      @if (activeTab() === 'experience') {
+        <section class="ac-card">
+          <div class="ac-card-head">
+            <div class="ac-card-title">
+              <i class="fa-solid fa-bolt"></i>
+              <h2>Chat Experience Controls</h2>
+            </div>
+          </div>
+
+          <div class="ac-toggles-grid">
+            <label class="ac-toggle-card"><span>Show typing indicator</span><input type="checkbox" formControlName="showTypingIndicator" /><span class="ac-switch-track"></span></label>
+            <label class="ac-toggle-card"><span>Enable conversation memory</span><input type="checkbox" formControlName="conversationMemory" /><span class="ac-switch-track"></span></label>
+            <label class="ac-toggle-card"><span>Show suggested questions</span><input type="checkbox" formControlName="showSuggestedQuestions" /><span class="ac-switch-track"></span></label>
+            <label class="ac-toggle-card"><span>Enable message timestamps</span><input type="checkbox" formControlName="messageTimestamps" /><span class="ac-switch-track"></span></label>
+            <label class="ac-toggle-card"><span>Enable read receipts</span><input type="checkbox" formControlName="readReceipts" /><span class="ac-switch-track"></span></label>
+            <label class="ac-toggle-card"><span>Enable sound notifications</span><input type="checkbox" formControlName="soundNotifications" /><span class="ac-switch-track"></span></label>
+            <label class="ac-toggle-card"><span>Allow users to attach files</span><input type="checkbox" formControlName="allowFileAttach" /><span class="ac-switch-track"></span></label>
+            <label class="ac-toggle-card"><span>Allow users to send images</span><input type="checkbox" formControlName="allowImageUpload" /><span class="ac-switch-track"></span></label>
+            <label class="ac-toggle-card"><span>Enable voice input (Microphone)</span><input type="checkbox" formControlName="voiceInput" /><span class="ac-switch-track"></span></label>
+            <label class="ac-toggle-card"><span>Enable voice responses (TTS)</span><input type="checkbox" formControlName="voiceResponses" /><span class="ac-switch-track"></span></label>
+          </div>
+        </section>
+      }
+
+      <!-- ==================== TAB 6: QUICK ACTIONS ==================== -->
+      @if (activeTab() === 'quick-actions') {
+        <section class="ac-card">
+          <div class="ac-card-head">
+            <div class="ac-card-title">
+              <i class="fa-solid fa-wand-magic-sparkles"></i>
+              <h2>Quick Actions Manager</h2>
+            </div>
+            <span class="hint-pill">Drag rows to reorder</span>
+          </div>
+
+          <!-- Add / Edit Quick Action Form -->
+          <div class="qa-editor-box">
+            <div class="ac-grid-2">
+              <div class="ac-field">
+                <label>Action Name *</label>
+                <input [ngModel]="actionDraftLabel()" (ngModelChange)="actionDraftLabel.set($event)" [ngModelOptions]="{standalone: true}" placeholder="e.g. Pricing" />
+              </div>
+              <div class="ac-field">
+                <label>Icon</label>
+                <select [ngModel]="actionDraftIcon()" (ngModelChange)="actionDraftIcon.set($event)" [ngModelOptions]="{standalone: true}">
+                  @for (ic of iconChoices; track ic.value) {
+                    <option [value]="ic.value">{{ ic.label }}</option>
+                  }
+                </select>
+              </div>
+              <div class="ac-field">
+                <label>Icon Color</label>
+                <input type="color" [ngModel]="actionDraftColor()" (ngModelChange)="actionDraftColor.set($event)" [ngModelOptions]="{standalone: true}" class="ac-color-input" />
+              </div>
+              <div class="ac-field">
+                <label>Tooltip / Description</label>
+                <input [ngModel]="actionDraftTooltip()" (ngModelChange)="actionDraftTooltip.set($event)" [ngModelOptions]="{standalone: true}" placeholder="Short hover description" />
+              </div>
+              <div class="ac-field ac-field--wide">
+                <label>Action Prompt</label>
+                <input [ngModel]="actionDraftPrompt()" (ngModelChange)="actionDraftPrompt.set($event)" [ngModelOptions]="{standalone: true}" placeholder="Prompt sent when user clicks this button" />
+              </div>
+            </div>
+            <div class="qa-editor-actions">
+              @if (editingActionId()) {
+                <button type="button" class="ac-btn ac-btn--outline ac-btn--sm" (click)="resetQuickActionDraft()">Cancel Edit</button>
+              }
+              <button type="button" class="ac-btn ac-btn--primary ac-btn--sm" (click)="saveQuickAction()">
+                <i class="fa-solid" [class.fa-check]="editingActionId()" [class.fa-plus]="!editingActionId()"></i>
+                {{ editingActionId() ? 'Update Action' : 'Add Quick Action' }}
+              </button>
+            </div>
+          </div>
+
+          <!-- Draggable Quick Actions List -->
+          <div class="qa-list">
+            @for (act of quickActions(); track act.id) {
+              <div
+                class="qa-row"
+                draggable="true"
+                (dragstart)="onActionDragStart(act.id)"
+                (dragover)="onActionDragOver($event)"
+                (drop)="onActionDrop($event, act.id)"
+              >
+                <span class="qa-grip"><i class="fa-solid fa-grip-vertical"></i></span>
+                <span class="qa-icon-chip" [style.color]="act.color"><i [class]="act.icon"></i></span>
+                <div class="qa-meta">
+                  <strong>{{ act.label }}</strong>
+                  <span>{{ act.prompt }}</span>
+                </div>
+                <label class="ac-switch ac-switch--sm">
+                  <input type="checkbox" [checked]="act.enabled" (change)="toggleQuickAction(act.id)" />
+                  <span class="ac-switch-track"></span>
+                </label>
+                <button type="button" class="qa-icon-btn" title="Edit" (click)="startEditQuickAction(act)"><i class="fa-solid fa-pen"></i></button>
+                <button type="button" class="qa-icon-btn qa-icon-btn--del" title="Delete" (click)="deleteQuickAction(act.id)"><i class="fa-regular fa-trash-can"></i></button>
+              </div>
+            }
+          </div>
+        </section>
+      }
+
+      <!-- ==================== TAB 7: APPEARANCE ==================== -->
+      @if (activeTab() === 'appearance') {
+        <section class="ac-card">
+          <div class="ac-card-head">
+            <div class="ac-card-title"><i class="fa-solid fa-palette"></i><h2>Chat Window &amp; Theme</h2></div>
+          </div>
+
+          <div class="ac-grid-3">
+            <div class="ac-field">
+              <label>Chat Theme</label>
+              <select formControlName="theme">
+                <option value="light">Light (Purple)</option>
+                <option value="dark">Dark (Midnight)</option>
+              </select>
+            </div>
+            <div class="ac-field">
+              <label>Widget Position</label>
+              <select formControlName="position">
+                <option value="bottom-right">Bottom Right</option>
+                <option value="bottom-left">Bottom Left</option>
+              </select>
+            </div>
+            <div class="ac-field">
+              <label>Chat Size</label>
+              <select formControlName="chatSize">
+                <option value="small">Small</option>
+                <option value="medium">Medium</option>
+                <option value="large">Large</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="ac-grid-5">
+            <div class="ac-field"><label>Primary</label><input type="color" formControlName="primaryColor" class="ac-color-input" /></div>
+            <div class="ac-field"><label>Secondary</label><input type="color" formControlName="secondaryColor" class="ac-color-input" /></div>
+            <div class="ac-field"><label>Chat Bg</label><input type="color" formControlName="chatBgColor" class="ac-color-input" /></div>
+            <div class="ac-field"><label>Text</label><input type="color" formControlName="textColor" class="ac-color-input" /></div>
+            <div class="ac-field"><label>Button</label><input type="color" formControlName="buttonColor" class="ac-color-input" /></div>
+          </div>
+
+          <div class="ac-grid-3">
+            <div class="ac-field"><label>Width (px)</label><input type="number" min="320" max="600" formControlName="windowWidth" /></div>
+            <div class="ac-field"><label>Height (px)</label><input type="number" min="400" max="760" formControlName="windowHeight" /></div>
+            <div class="ac-field"><label>Border Radius ({{ form.controls.borderRadius.value }}px)</label><input type="range" min="8" max="32" formControlName="borderRadius" class="ac-range" /></div>
+          </div>
+
+          <div class="ac-grid-2">
+            <div class="ac-field"><label>Avatar Size ({{ form.controls.avatarSize.value }}px)</label><input type="range" min="44" max="76" formControlName="avatarSize" class="ac-range" /></div>
+            <div class="ac-field"><label>Greeting Bubble Delay (sec)</label><input type="number" min="0" max="15" formControlName="greetingBubbleDelay" /></div>
+          </div>
+
+          <div class="ac-field">
+            <label>Greeting Bubble Text</label>
+            <input formControlName="greetingBubbleText" placeholder="Hi! Ask me anything about U2 Tools" />
+          </div>
+
+          <div class="ac-toggles-grid">
+            <label class="ac-toggle-card"><span>Show online indicator</span><input type="checkbox" formControlName="showOnlineIndicator" /><span class="ac-switch-track"></span></label>
+            <label class="ac-toggle-card"><span>Show greeting bubble</span><input type="checkbox" formControlName="greetingBubbleEnabled" /><span class="ac-switch-track"></span></label>
+            <label class="ac-toggle-card"><span>Minimize button</span><input type="checkbox" formControlName="ctrlMinimize" /><span class="ac-switch-track"></span></label>
+            <label class="ac-toggle-card"><span>Maximize button</span><input type="checkbox" formControlName="ctrlMaximize" /><span class="ac-switch-track"></span></label>
+            <label class="ac-toggle-card"><span>Close button</span><input type="checkbox" formControlName="ctrlClose" /><span class="ac-switch-track"></span></label>
+            <label class="ac-toggle-card"><span>Microphone button</span><input type="checkbox" formControlName="ctrlMicrophone" /><span class="ac-switch-track"></span></label>
+            <label class="ac-toggle-card"><span>Attachment button</span><input type="checkbox" formControlName="ctrlAttachment" /><span class="ac-switch-track"></span></label>
+            <label class="ac-toggle-card"><span>Emoji picker button</span><input type="checkbox" formControlName="ctrlEmoji" /><span class="ac-switch-track"></span></label>
+            <label class="ac-toggle-card"><span>Send button</span><input type="checkbox" formControlName="ctrlSend" /><span class="ac-switch-track"></span></label>
+          </div>
+        </section>
+      }
+
+      <!-- ==================== TAB 8: AVAILABILITY ==================== -->
+      @if (activeTab() === 'availability') {
+        <section class="ac-card">
+          <div class="ac-card-head">
+            <div class="ac-card-title"><i class="fa-regular fa-calendar-check"></i><h2>Availability &amp; Schedule</h2></div>
+          </div>
+
+          <div class="ac-grid-2">
+            <div class="ac-field">
+              <label>Agent Status</label>
+              <select formControlName="availabilityStatus">
+                <option value="online">Online</option>
+                <option value="away">Away</option>
+                <option value="offline">Offline</option>
+              </select>
+            </div>
+            <div class="ac-field">
+              <label>Time Zone</label>
+              <select formControlName="timezone">
+                @for (tz of timezones; track tz) {
+                  <option [value]="tz">{{ tz }}</option>
+                }
+              </select>
+            </div>
+          </div>
+
+          <div class="ac-toggles-grid">
+            <label class="ac-toggle-card"><span>24 × 7 Always Available</span><input type="checkbox" formControlName="alwaysAvailable" /><span class="ac-switch-track"></span></label>
+            <label class="ac-toggle-card"><span>Auto-switch based on working hours</span><input type="checkbox" formControlName="autoWorkingHours" /><span class="ac-switch-track"></span></label>
+            <label class="ac-toggle-card"><span>Holiday / Maintenance Mode</span><input type="checkbox" formControlName="holidayMode" /><span class="ac-switch-track"></span></label>
+          </div>
+
+          <div class="ac-field">
+            <label>Working Days</label>
+            <div class="days-chips">
+              @for (day of allWeekDays; track day) {
+                <button type="button" class="day-chip" [class.active]="workingDays().includes(day)" (click)="toggleWorkingDay(day)">
+                  {{ day }}
+                </button>
+              }
+            </div>
+          </div>
+
+          <div class="ac-grid-2">
+            <div class="ac-field"><label>Start Time</label><input type="time" formControlName="startTime" /></div>
+            <div class="ac-field"><label>End Time</label><input type="time" formControlName="endTime" /></div>
+          </div>
+
+          <div class="ac-field">
+            <label>Custom Offline Message</label>
+            <textarea rows="3" formControlName="offlineMessage"></textarea>
+          </div>
+        </section>
+      }
+
+      <!-- ==================== TAB 9: ADVANCED ==================== -->
+      @if (activeTab() === 'advanced') {
+        <section class="ac-card">
+          <div class="ac-card-head">
+            <div class="ac-card-title"><i class="fa-solid fa-sliders"></i><h2>Advanced &amp; Security Settings</h2></div>
+          </div>
+
+          <div class="ac-toggles-grid">
+            <label class="ac-toggle-card"><span>Enable conversation logging</span><input type="checkbox" formControlName="conversationLogging" /><span class="ac-switch-track"></span></label>
+            <label class="ac-toggle-card"><span>Enable error logging</span><input type="checkbox" formControlName="errorLogging" /><span class="ac-switch-track"></span></label>
+            <label class="ac-toggle-card"><span>Mask sensitive data (PII)</span><input type="checkbox" formControlName="maskPii" /><span class="ac-switch-track"></span></label>
+            <label class="ac-toggle-card"><span>Enable feedback / rating (thumbs up/down)</span><input type="checkbox" formControlName="enableFeedback" /><span class="ac-switch-track"></span></label>
+          </div>
+
+          <div class="ac-grid-3">
+            <div class="ac-field"><label>Response Timeout (sec)</label><input type="number" min="5" max="120" formControlName="responseTimeout" /></div>
+            <div class="ac-field"><label>Max File Size (MB)</label><input type="number" min="1" max="50" formControlName="maxFileSizeMb" /></div>
+            <div class="ac-field"><label>Allowed File Types</label><input formControlName="allowedFileTypes" placeholder="pdf, doc, docx, png, jpg" /></div>
+          </div>
+
+          <div class="ac-field">
+            <label>Fallback Response (when AI cannot answer)</label>
+            <textarea rows="2" formControlName="fallbackResponse"></textarea>
+          </div>
+
+          <div class="ac-grid-2">
+            <div class="ac-field"><label>Custom API Endpoint (Optional)</label><input formControlName="apiEndpoint" placeholder="https://your-foundry-endpoint.openai.azure.com/..." /></div>
+            <div class="ac-field"><label>API Key Header Name</label><input formControlName="apiKeyHeader" placeholder="api-key" /></div>
+          </div>
+        </section>
+      }
+    </form>
+
+    <!-- ==================== RIGHT COLUMN: LIVE CHAT PREVIEW ==================== -->
+    <aside class="ac-preview-col">
+      <div class="ac-card ac-preview-card">
+        <div class="ac-card-head">
+          <div class="ac-card-title">
+            <i class="fa-regular fa-eye"></i>
+            <h2>Live Preview</h2>
+          </div>
+          <span class="status-badge" [class]="'status-badge--' + liveConfig().availability.status">
+            <span class="dot"></span>
+            {{ liveConfig().availability.status | titlecase }}
+          </span>
+        </div>
+
+        <!-- Preview Mode Switcher -->
+        <div class="preview-mode-bar">
+          <div class="preview-pills">
+            <button type="button" [class.active]="previewState() === 'expanded'" (click)="previewState.set('expanded')">Expanded</button>
+            <button type="button" [class.active]="previewState() === 'minimized'" (click)="previewState.set('minimized')">Minimized</button>
+            <button type="button" [class.active]="previewDevice() === 'desktop'" (click)="previewDevice.set('desktop')">Desktop</button>
+            <button type="button" [class.active]="previewDevice() === 'mobile'" (click)="previewDevice.set('mobile')">Mobile</button>
+          </div>
+          <button type="button" class="preview-reset-btn" title="Reset preview" (click)="resetPreviewView()">
+            <i class="fa-solid fa-rotate-right"></i>
+          </button>
+        </div>
+
+        <!-- Live Preview Stage -->
+        <div class="preview-stage" [class.is-mobile]="previewDevice() === 'mobile'">
+          @if (!liveConfig().identity.enabled) {
+            <div class="preview-disabled-state">
+              <i class="fa-solid fa-eye-slash"></i>
+              <p>Agent is currently disabled in General settings.</p>
+            </div>
+          } @else if (previewState() === 'expanded') {
+            <div
+              class="mock-u2-window"
+              [class.is-dark]="liveConfig().appearance.theme === 'dark'"
+              [style.borderRadius.px]="liveConfig().appearance.borderRadius"
+            >
+              <!-- Widget Header -->
+              <div class="mock-u2-head">
+                <div class="mock-u2-head-left">
+                  @if (liveConfig().appearance.showOnlineIndicator) {
+                    <span class="mock-dot" [class]="'mock-dot--' + liveConfig().availability.status"></span>
+                  }
+                  <div>
+                    <strong>{{ liveConfig().identity.name || 'U2 Assistant' }}</strong>
+                    <span>{{ liveConfig().identity.description || 'How can I help you today?' }}</span>
+                  </div>
+                </div>
+                <div class="mock-u2-ctrls">
+                  @if (liveConfig().experience.voiceResponses) {
+                    <i class="fa-solid fa-volume-high"></i>
+                  }
+                  @if (liveConfig().appearance.controls.minimize) {
+                    <i class="fa-solid fa-minus"></i>
+                  }
+                  @if (liveConfig().appearance.controls.maximize) {
+                    <i class="fa-solid fa-up-right-and-down-left-from-center"></i>
+                  }
+                  @if (liveConfig().appearance.controls.close) {
+                    <i class="fa-solid fa-xmark"></i>
+                  }
+                </div>
+              </div>
+
+              <!-- Widget Messages -->
+              <div
+                class="mock-u2-messages"
+                [style.background]="liveConfig().appearance.theme === 'dark' ? '#130f24' : liveConfig().appearance.chatBgColor"
+              >
+                <!-- Welcome / Offline Message -->
+                <div class="mock-msg mock-msg--ai">
+                  <div class="mock-avatar">
+                    @if (liveConfig().identity.avatarUrl) {
+                      <img [src]="liveConfig().identity.avatarUrl" alt="Avatar" />
+                    } @else {
+                      <span>U2</span>
+                    }
+                  </div>
+                  <div class="mock-bubble mock-bubble--ai" [style.color]="liveConfig().appearance.theme === 'dark' ? '#f5f3ff' : liveConfig().appearance.textColor">
+                    <p>{{ liveConfig().availability.status === 'offline' ? liveConfig().identity.offlineMessage : liveConfig().identity.welcomeMessage }}</p>
+                    @if (liveConfig().experience.messageTimestamps) {
+                      <small>7:25 AM</small>
+                    }
+                  </div>
+                </div>
+
+                <!-- Sample User Message -->
+                <div class="mock-msg mock-msg--user">
+                  <div
+                    class="mock-bubble mock-bubble--user"
+                    [style.background]="'linear-gradient(135deg,' + liveConfig().appearance.primaryColor + ',' + liveConfig().appearance.secondaryColor + ')'"
+                  >
+                    <p>Can you help me set up a booking form on my website?</p>
+                    @if (liveConfig().experience.messageTimestamps) {
+                      <small>
+                        7:27 AM
+                        @if (liveConfig().experience.readReceipts) {
+                          <i class="fa-solid fa-check-double"></i>
+                        }
+                      </small>
+                    }
+                  </div>
+                </div>
+
+                <!-- Sample AI Reply -->
+                <div class="mock-msg mock-msg--ai">
+                  <div class="mock-avatar">
+                    @if (liveConfig().identity.avatarUrl) {
+                      <img [src]="liveConfig().identity.avatarUrl" alt="Avatar" />
+                    } @else {
+                      <span>U2</span>
+                    }
+                  </div>
+                  <div class="mock-bubble mock-bubble--ai" [style.color]="liveConfig().appearance.theme === 'dark' ? '#f5f3ff' : liveConfig().appearance.textColor">
+                    <p>Yes! I can help you set up a booking form. Would you like a step-by-step guide or a quick setup?</p>
+                    @if (liveConfig().experience.messageTimestamps) {
+                      <small>7:27 AM</small>
+                    }
+                  </div>
+                </div>
+              </div>
+
+              <!-- Quick Actions Strip -->
+              @if (enabledQuickActions().length) {
+                <div class="mock-u2-actions">
+                  @for (qa of enabledQuickActions(); track qa.id) {
+                    <span class="mock-qa-chip" [title]="qa.tooltip">
+                      <i [class]="qa.icon" [style.color]="qa.color"></i>
+                      {{ qa.label }}
+                    </span>
+                  }
+                </div>
+              }
+
+              <!-- Composer -->
+              <div class="mock-u2-composer">
+                @if (liveConfig().appearance.controls.attachment || liveConfig().experience.allowFileAttach) {
+                  <i class="fa-solid fa-paperclip mock-comp-icon"></i>
+                }
+                <input type="text" placeholder="Ask me anything..." [ngModel]="previewSampleInput()" (ngModelChange)="previewSampleInput.set($event)" [ngModelOptions]="{standalone: true}" />
+                @if (liveConfig().appearance.controls.emoji) {
+                  <i class="fa-regular fa-face-smile mock-comp-icon"></i>
+                }
+                @if (liveConfig().appearance.controls.microphone && liveConfig().experience.voiceInput) {
+                  <i class="fa-solid fa-microphone mock-comp-icon"></i>
+                }
+                @if (liveConfig().appearance.controls.send) {
+                  <span class="mock-send-btn" [style.background]="liveConfig().appearance.buttonColor">
+                    <i class="fa-regular fa-paper-plane"></i>
+                  </span>
+                }
+              </div>
+            </div>
+          } @else {
+            <!-- Minimized Floating Preview -->
+            <div class="mock-minimized-stage" [class.align-left]="liveConfig().appearance.position === 'bottom-left'">
+              @if (liveConfig().appearance.greetingBubbleEnabled) {
+                <div class="mock-greeting-bubble">
+                  {{ liveConfig().appearance.greetingBubbleText || liveConfig().identity.greetingMessage }}
+                </div>
+              }
+              <div
+                class="mock-launcher-avatar"
+                [style.width.px]="liveConfig().appearance.avatarSize"
+                [style.height.px]="liveConfig().appearance.avatarSize"
+              >
+                @if (liveConfig().identity.avatarUrl) {
+                  <img [src]="liveConfig().identity.avatarUrl" alt="Avatar" />
+                } @else {
+                  <span>U2</span>
+                }
+                @if (liveConfig().appearance.showOnlineIndicator) {
+                  <span class="mock-launcher-dot" [class]="'mock-dot--' + liveConfig().availability.status"></span>
+                }
+              </div>
+            </div>
+          }
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- Bottom Sticky Action Bar -->
+  <footer class="ac-footer-bar">
+    <div class="ac-footer-left">
+      <button type="button" class="ac-btn ac-btn--outline" (click)="resetToDefault()">
+        <i class="fa-solid fa-rotate-right"></i> Reset to Default
+      </button>
+      <button type="button" class="ac-btn ac-btn--outline" [disabled]="!hasUnsavedChanges()" (click)="cancelChanges()">
+        <i class="fa-solid fa-xmark"></i> Cancel Changes
+      </button>
+    </div>
+
+    <div class="ac-footer-right">
+      @if (hasUnsavedChanges()) {
+        <span class="unsaved-pill"><i class="fa-solid fa-circle"></i> Unsaved changes</span>
+      }
+      <button type="button" class="ac-btn ac-btn--primary" [disabled]="isSaving()" (click)="saveChanges()">
+        <i class="fa-regular fa-floppy-disk"></i>
+        <span>{{ isSaving() ? 'Saving...' : 'Save Changes' }}</span>
+      </button>
+    </div>
+  </footer>
+</div>

@@ -59,6 +59,11 @@
           <i class="fa-solid fa-database"></i>
           <span>Seed Sample Content</span>
         </button>
+
+        <button type="button" class="sidebar-nav-btn" [class.active]="activeTab() === 'agent-config'" (click)="activeTab.set('agent-config')">
+          <i class="fa-solid fa-robot"></i>
+          <span>Agent Config</span>
+        </button>
       </nav>
 
       <!-- Data Transfer Section (Export / Import Excel) -->
@@ -116,7 +121,8 @@
 
     <!-- Main Content Area -->
     <div class="dysi-main">
-      <!-- Hero Title Banner -->
+      <!-- Hero Title Banner (Website Content Editor tabs) -->
+      @if (activeTab() !== 'agent-config') {
       <section class="editor-hero-banner">
         <div class="hero-banner-copy">
           <div class="hero-accent-bar"></div>
@@ -152,6 +158,12 @@
           </svg>
         </div>
       </section>
+      }
+
+      <!-- AGENT CONFIG TAB -->
+      @if (activeTab() === 'agent-config') {
+        <app-agent-config></app-agent-config>
+      }
 
       <!-- SECTIONS TAB -->
       @if (activeTab() === 'sections') {

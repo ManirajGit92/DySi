@@ -1,0 +1,180 @@
+@if (config().identity.enabled) {
+<div class="u2-assistant-root" [class.u2-pos-left]="config().appearance.position === 'bottom-left'">
+  <!-- Floating Chat Panel -->
+  @if (isOpen()) {
+    <section
+      class="u2-panel"
+      [class.u2-panel--maximized]="isMaximized()"
+      [class.u2-panel--dark]="config().appearance.theme === 'dark'"
+      [style.width.px]="isMaximized() ? null : config().appearance.windowWidth"
+      [style.height.px]="isMaximized() ? null : config().appearance.windowHeight"
+      [style.borderRadius.px]="config().appearance.borderRadius"
+      role="dialog"
+      [attr.aria-label]="config().identity.name"
+    >
+      <!-- Panel Header -->
+      <header class="u2-panel-header">
+        <div class="u2-header-left">
+          @if (config().appearance.showOnlineIndicator) {
+            <span class="u2-online-dot" [class]="'u2-dot--' + config().availability.status"></span>
+          }
+          <div>
+            <h3>{{ config().identity.name || 'U2 Assistant' }}</h3>
+            <span>{{ isEscalated() ? (config().humanSupport.assignedTeam + ' joined') : (config().identity.description || 'How can I help you today?') }}</span>
+          </div>
+        </div>
+
+        <div class="u2-header-controls">
+          <button type="button" class="u2-ctrl-btn" (click)="toggleSound()" [title]="isMuted() ? 'Unmute voice' : 'Mute voice'">
+            <i class="fa-solid" [class.fa-volume-xmark]="isMuted()" [class.fa-volume-high]="!isMuted()"></i>
+          </button>
+          @if (config().appearance.controls.minimize) {
+            <button type="button" class="u2-ctrl-btn" (click)="minimize()" title="Minimize">
+              <i class="fa-solid fa-minus"></i>
+            </button>
+          }
+          @if (config().appearance.controls.maximize) {
+            <button type="button" class="u2-ctrl-btn" (click)="toggleMaximize()" [title]="isMaximized() ? 'Restore size' : 'Maximize'">
+              <i class="fa-solid" [class.fa-up-right-and-down-left-from-center]="!isMaximized()" [class.fa-down-left-and-up-right-to-center]="isMaximized()"></i>
+            </button>
+          }
+          @if (config().appearance.controls.close) {
+            <button type="button" class="u2-ctrl-btn" (click)="close()" title="Close">
+              <i class="fa-solid fa-xmark"></i>
+            </button>
+          }
+        </div>
+      </header>
+
+      <!-- Messages Area -->
+      <div
+        class="u2-messages-body"
+        [style.background]="config().appearance.theme === 'dark' ? '#130f24' : config().appearance.chatBgColor"
+      >
+        @for (msg of messages(); track msg.id) {
+          @if (msg.sender !== 'user') {
+            <div class="u2-msg-row u2-msg-row--assistant">
+              <div class="u2-msg-avatar">
+                @if (config().identity.avatarUrl && !avatarFailed()) {
+                  <img [src]="config().identity.avatarUrl" [alt]="config().identity.name" (error)="avatarFailed.set(true)" />
+                } @else {
+                  <span>U2</span>
+                }
+              </div>
+              <div
+                class="u2-bubble u2-bubble--assistant"
+                [style.color]="config().appearance.theme === 'dark' ? '#f5f3ff' : config().appearance.textColor"
+              >
+                @if (msg.sender === 'human') {
+                  <span class="u2-team-tag"><i class="fa-solid fa-headset"></i> {{ config().humanSupport.assignedTeam }}</span>
+                }
+                <p>{{ msg.text }}</p>
+                @if (msg.actionRoute && msg.actionLabel) {
+                  <button type="button" class="u2-action-link" (click)="navigateTo(msg.actionRoute)">
+                    {{ msg.actionLabel }} <i class="fa-solid fa-arrow-right"></i>
+                  </button>
+                }
+                @if (config().experience.messageTimestamps) {
+                  <span class="u2-time">{{ msg.time }}</span>
+                }
+              </div>
+            </div>
+          } @else {
+            <div class="u2-msg-row u2-msg-row--user">
+              <div
+                class="u2-bubble u2-bubble--user"
+                [style.background]="'linear-gradient(135deg,' + config().appearance.primaryColor + ',' + config().appearance.secondaryColor + ')'"
+              >
+                <p>{{ msg.text }}</p>
+                @if (config().experience.messageTimestamps) {
+                  <span class="u2-time">
+                    {{ msg.time }}
+                    @if (config().experience.readReceipts) {
+                      <i class="fa-solid fa-check-double"></i>
+                    }
+                  </span>
+                }
+              </div>
+            </div>
+          }
+        }
+        <div #messagesEnd></div>
+      </div>
+
+      <!-- Quick Action Chips -->
+      @if (enabledQuickActions().length) {
+        <div class="u2-quick-actions">
+          @for (act of enabledQuickActions(); track act.id) {
+            <button type="button" class="u2-quick-chip" [title]="act.tooltip" (click)="handleQuickAction(act)">
+              <i [class]="act.icon" [style.color]="act.color"></i>
+              <span>{{ act.label }}</span>
+            </button>
+          }
+        </div>
+      }
+
+      <!-- Message Composer -->
+      <div class="u2-composer">
+        @if (config().appearance.controls.attachment || config().experience.allowFileAttach) {
+          <button type="button" class="u2-mic-btn" title="Attach file" (click)="navigateTo('/profile')">
+            <i class="fa-solid fa-paperclip"></i>
+          </button>
+        }
+        <input
+          type="text"
+          class="u2-input"
+          placeholder="Ask me anything..."
+          [ngModel]="inputText()"
+          (ngModelChange)="inputText.set($event)"
+          (keyup.enter)="sendMessage()"
+        />
+        @if (config().appearance.controls.microphone && config().experience.voiceInput) {
+          <button
+            type="button"
+            class="u2-mic-btn"
+            [class.is-listening]="isListening()"
+            (click)="toggleVoiceInput()"
+            [title]="isListening() ? 'Stop listening' : 'Voice input'"
+          >
+            <i class="fa-solid fa-microphone"></i>
+          </button>
+        }
+        @if (config().appearance.controls.send) {
+          <button
+            type="button"
+            class="u2-send-btn"
+            [style.background]="config().appearance.buttonColor"
+            (click)="sendMessage()"
+            aria-label="Send message"
+          >
+            <i class="fa-regular fa-paper-plane"></i>
+          </button>
+        }
+      </div>
+    </section>
+  }
+
+  <!-- Floating Bottom Launcher (Avatar + Greeting Bubble) -->
+  <div class="u2-launcher-wrap" (click)="toggleOpen()" role="button" tabindex="0" (keyup.enter)="toggleOpen()">
+    @if (config().appearance.greetingBubbleEnabled) {
+      <div class="u2-greeting-bubble">
+        {{ config().appearance.greetingBubbleText || config().identity.greetingMessage }}
+      </div>
+    }
+    <div
+      class="u2-launcher-avatar"
+      [style.width.px]="config().appearance.avatarSize"
+      [style.height.px]="config().appearance.avatarSize"
+    >
+      @if (config().identity.avatarUrl && !avatarFailed()) {
+        <img [src]="config().identity.avatarUrl" [alt]="config().identity.name" (error)="avatarFailed.set(true)" />
+      } @else {
+        <span class="u2-avatar-fallback">U2</span>
+      }
+      @if (config().appearance.showOnlineIndicator) {
+        <span class="u2-launcher-online" [class]="'u2-dot--' + config().availability.status"></span>
+      }
+    </div>
+  </div>
+</div>
+}

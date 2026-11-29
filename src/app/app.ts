@@ -19,6 +19,7 @@ import {
   defaultHeaderSettings,
 } from './core/services/website-data.service';
 import { DynamicSectionComponent } from './shared/dynamic-section/dynamic-section';
+import { U2AssistantComponent } from './shared/u2-assistant/u2-assistant';
 
 @Component({
   selector: 'app-root',
@@ -29,6 +30,7 @@ import { DynamicSectionComponent } from './shared/dynamic-section/dynamic-sectio
     HeaderComponent,
     FooterComponent,
     DynamicSectionComponent,
+    U2AssistantComponent,
   ],
   templateUrl: './app.html',
   styleUrl: './app.scss',
