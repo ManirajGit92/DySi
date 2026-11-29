@@ -34,4 +34,8 @@ export const routes: Routes = [
     loadComponent: () =>
       import('./pages/profile/my-profile').then((m) => m.MyProfileComponent),
   },
+  {
+    path: 'gym',
+    loadChildren: () => import('./gym/gym.routes').then((m) => m.GYM_ROUTES),
+  },
 ];
