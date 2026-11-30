@@ -1,24 +1,50 @@
 # See https://docs.github.com/get-started/getting-started-with-git/ignoring-files for more about ignoring files.
 
-# Compiled output
-/dist
-/tmp
-/out-tsc
-/bazel-out
 
-# Node
-/node_modules
-npm-debug.log
-yarn-error.log
+# Browser testing artifacts
+Frontend/.chrome-smoke2/
+Frontend/.playwright/
+Frontend/test-results/
+Frontend/playwright-report/
 
-# IDEs and editors
-.idea/
-.project
-.classpath
-.c9/
-*.launch
-.settings/
-*.sublime-workspace
+# Nested VS Code folders
+**/.vscode/
+
+# Angular
+Frontend/node_modules/
+Frontend/dist/
+Frontend/.angular/
+Frontend/coverage/
+
+# .NET
+Backend/**/bin/
+Backend/**/obj/
+
+# Logs
+*.log
+
+# Angular (Frontend)
+Frontend/node_modules/
+Frontend/dist/
+Frontend/.angular/
+Frontend/coverage/
+Frontend/.sass-cache/
+Frontend/tmp/
+Frontend/out-tsc/
+Frontend/bazel-out/
+
+# .NET (Backend)
+Backend/**/bin/
+Backend/**/obj/
+
+# Firebase Functions
+/functions/node_modules/
+/functions/lib/
+
+# Visual Studio
+.vs/
+*.user
+*.suo
 
 # Visual Studio Code
 .vscode/*
@@ -29,21 +55,39 @@ yarn-error.log
 !.vscode/mcp.json
 .history/*
 
-# Miscellaneous
-/.angular/cache
-.sass-cache/
-/connect.lock
-/coverage
-/libpeerconnection.log
+# Other IDEs and editors
+.idea/
+.project
+.classpath
+.c9/
+*.launch
+.settings/
+*.sublime-workspace
+
+# Environment and secrets
+.env
+.env.*
+**/.env
+**/.env.*
+!.env.example
+!**/.env.example
+
+# Local configuration containing secrets
+**/appsettings.Development.json
+
+# Logs
+*.log
+npm-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+libpeerconnection.log
 testem.log
+
+# Miscellaneous
+/connect.lock
 /typings
 __screenshots__/
 
-# System files
+# OS
 .DS_Store
 Thumbs.db
-
-# Firebase Functions
-/functions/node_modules/
-/functions/lib/
-
