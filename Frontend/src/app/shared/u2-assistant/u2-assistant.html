@@ -1,19 +1,25 @@
 @if (config().identity.enabled) {
 <div class="u2-assistant-root" [class.u2-pos-left]="config().appearance.position === 'bottom-left'">
-  <!-- Floating Chat Panel -->
+  <!-- Floating Chat Panel (Draggable via Header) -->
   @if (isOpen()) {
     <section
+      #panelEl
       class="u2-panel"
       [class.u2-panel--maximized]="isMaximized()"
       [class.u2-panel--dark]="config().appearance.theme === 'dark'"
+      [class.is-dragging]="isDraggingPanel()"
       [style.width.px]="isMaximized() ? null : config().appearance.windowWidth"
       [style.height.px]="isMaximized() ? null : config().appearance.windowHeight"
       [style.borderRadius.px]="config().appearance.borderRadius"
+      [style.left.px]="panelPos()?.x ?? null"
+      [style.top.px]="panelPos()?.y ?? null"
+      [style.right]="panelPos() ? 'auto' : null"
+      [style.bottom]="panelPos() ? 'auto' : null"
       role="dialog"
       [attr.aria-label]="config().identity.name"
     >
-      <!-- Panel Header -->
-      <header class="u2-panel-header">
+      <!-- Panel Header (Drag Handle) -->
+      <header class="u2-panel-header" (pointerdown)="onPanelHeaderPointerDown($event)">
         <div class="u2-header-left">
           @if (config().appearance.showOnlineIndicator) {
             <span class="u2-online-dot" [class]="'u2-dot--' + config().availability.status"></span>
@@ -154,27 +160,48 @@
     </section>
   }
 
-  <!-- Floating Bottom Launcher (Avatar + Greeting Bubble) -->
-  <div class="u2-launcher-wrap" (click)="toggleOpen()" role="button" tabindex="0" (keyup.enter)="toggleOpen()">
-    @if (config().appearance.greetingBubbleEnabled) {
-      <div class="u2-greeting-bubble">
-        {{ config().appearance.greetingBubbleText || config().identity.greetingMessage }}
-      </div>
-    }
+  <!-- Floating Bottom Launcher (Hidden when Chat Panel is Open; Draggable; Greeting Bubble on Hover Only) -->
+  @if (!isOpen()) {
     <div
-      class="u2-launcher-avatar"
-      [style.width.px]="config().appearance.avatarSize"
-      [style.height.px]="config().appearance.avatarSize"
+      #launcherEl
+      class="u2-launcher-wrap"
+      [class.is-dragging]="isDraggingLauncher()"
+      [class.u2-bubble-right]="isLauncherOnLeftHalf()"
+      [style.left.px]="launcherPos()?.x ?? null"
+      [style.top.px]="launcherPos()?.y ?? null"
+      [style.right]="launcherPos() ? 'auto' : null"
+      [style.bottom]="launcherPos() ? 'auto' : null"
+      (pointerdown)="onLauncherPointerDown($event)"
+      (click)="toggleOpen()"
+      role="button"
+      tabindex="0"
+      (keyup.enter)="toggleOpen()"
     >
-      @if (config().identity.avatarUrl && !avatarFailed()) {
-        <img [src]="config().identity.avatarUrl" [alt]="config().identity.name" (error)="avatarFailed.set(true)" />
-      } @else {
-        <span class="u2-avatar-fallback">U2</span>
+      @if (config().appearance.greetingBubbleEnabled) {
+        <div class="u2-greeting-bubble">
+          {{ config().appearance.greetingBubbleText || config().identity.greetingMessage }}
+        </div>
       }
-      @if (config().appearance.showOnlineIndicator) {
-        <span class="u2-launcher-online" [class]="'u2-dot--' + config().availability.status"></span>
-      }
+      <div
+        class="u2-launcher-avatar"
+        [style.width.px]="config().appearance.avatarSize"
+        [style.height.px]="config().appearance.avatarSize"
+      >
+        @if (config().identity.avatarUrl && !avatarFailed()) {
+          <img
+            [src]="config().identity.avatarUrl"
+            [alt]="config().identity.name"
+            draggable="false"
+            (error)="avatarFailed.set(true)"
+          />
+        } @else {
+          <span class="u2-avatar-fallback">U2</span>
+        }
+        @if (config().appearance.showOnlineIndicator) {
+          <span class="u2-launcher-online" [class]="'u2-dot--' + config().availability.status"></span>
+        }
+      </div>
     </div>
-  </div>
+  }
 </div>
 }

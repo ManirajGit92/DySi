@@ -1,5 +1,15 @@
 import { CommonModule } from '@angular/common';
-import { Component, ElementRef, OnDestroy, OnInit, ViewChild, computed, inject, signal } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  HostListener,
+  OnDestroy,
+  OnInit,
+  ViewChild,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { Subscription } from 'rxjs';
@@ -35,6 +45,8 @@ export class U2AssistantComponent implements OnInit, OnDestroy {
   private readonly agentConfigService = inject(AgentConfigService);
 
   @ViewChild('messagesEnd') private messagesEnd?: ElementRef<HTMLDivElement>;
+  @ViewChild('launcherEl') private launcherEl?: ElementRef<HTMLDivElement>;
+  @ViewChild('panelEl') private panelEl?: ElementRef<HTMLElement>;
 
   readonly config = signal<AgentConfig>(mergeAgentConfig(DEFAULT_AGENT_CONFIG));
   readonly isOpen = signal(false);
@@ -44,6 +56,20 @@ export class U2AssistantComponent implements OnInit, OnDestroy {
   readonly isEscalated = signal(false);
   readonly inputText = signal('');
   readonly avatarFailed = signal(false);
+
+  // Dragging & free positioning state
+  readonly launcherPos = signal<{ x: number; y: number } | null>(null);
+  readonly panelPos = signal<{ x: number; y: number } | null>(null);
+  readonly isDraggingLauncher = signal(false);
+  readonly isDraggingPanel = signal(false);
+
+  readonly isLauncherOnLeftHalf = computed(() => {
+    const pos = this.launcherPos();
+    if (!pos) {
+      return this.config().appearance.position === 'bottom-left';
+    }
+    return pos.x < window.innerWidth / 2;
+  });
 
   readonly messages = signal<AssistantMessage[]>([]);
 
@@ -55,6 +81,19 @@ export class U2AssistantComponent implements OnInit, OnDestroy {
 
   private recognition: any = null;
   private readonly subscriptions = new Subscription();
+
+  private activeDrag: {
+    target: 'launcher' | 'panel';
+    pointerId: number;
+    startPointerX: number;
+    startPointerY: number;
+    startLeft: number;
+    startTop: number;
+    width: number;
+    height: number;
+    hasMoved: boolean;
+  } | null = null;
+  private suppressLauncherClick = false;
 
   ngOnInit(): void {
     this.subscriptions.add(
@@ -92,10 +131,138 @@ export class U2AssistantComponent implements OnInit, OnDestroy {
   }
 
   toggleOpen(): void {
+    if (this.suppressLauncherClick) {
+      this.suppressLauncherClick = false;
+      return;
+    }
     this.isOpen.update((v) => !v);
     if (this.isOpen()) {
       this.scrollToBottom();
     }
+  }
+
+  onLauncherPointerDown(event: PointerEvent): void {
+    if (event.button !== 0 && event.pointerType === 'mouse') return;
+    const el = this.launcherEl?.nativeElement;
+    if (!el) return;
+
+    const rect = el.getBoundingClientRect();
+    this.activeDrag = {
+      target: 'launcher',
+      pointerId: event.pointerId,
+      startPointerX: event.clientX,
+      startPointerY: event.clientY,
+      startLeft: rect.left,
+      startTop: rect.top,
+      width: rect.width,
+      height: rect.height,
+      hasMoved: false,
+    };
+  }
+
+  onPanelHeaderPointerDown(event: PointerEvent): void {
+    if (event.button !== 0 && event.pointerType === 'mouse') return;
+    const targetEl = event.target as HTMLElement | null;
+    if (targetEl?.closest('button, a, input, textarea, select')) return;
+
+    const el = this.panelEl?.nativeElement;
+    if (!el) return;
+
+    event.preventDefault();
+    const rect = el.getBoundingClientRect();
+    this.activeDrag = {
+      target: 'panel',
+      pointerId: event.pointerId,
+      startPointerX: event.clientX,
+      startPointerY: event.clientY,
+      startLeft: rect.left,
+      startTop: rect.top,
+      width: rect.width,
+      height: rect.height,
+      hasMoved: false,
+    };
+  }
+
+  @HostListener('window:pointermove', ['$event'])
+  onWindowPointerMove(event: PointerEvent): void {
+    const drag = this.activeDrag;
+    if (!drag || event.pointerId !== drag.pointerId) return;
+
+    const dx = event.clientX - drag.startPointerX;
+    const dy = event.clientY - drag.startPointerY;
+
+    if (!drag.hasMoved) {
+      if (Math.hypot(dx, dy) < 5) return;
+      drag.hasMoved = true;
+      if (drag.target === 'launcher') {
+        this.isDraggingLauncher.set(true);
+      } else {
+        this.isDraggingPanel.set(true);
+      }
+    }
+
+    const pos = this.clampToViewport(
+      drag.startLeft + dx,
+      drag.startTop + dy,
+      drag.width,
+      drag.height,
+    );
+
+    if (drag.target === 'launcher') {
+      this.launcherPos.set(pos);
+    } else {
+      this.panelPos.set(pos);
+    }
+  }
+
+  @HostListener('window:pointerup', ['$event'])
+  @HostListener('window:pointercancel', ['$event'])
+  onWindowPointerUp(event: PointerEvent): void {
+    const drag = this.activeDrag;
+    if (!drag || event.pointerId !== drag.pointerId) return;
+
+    if (drag.target === 'launcher' && drag.hasMoved) {
+      this.suppressLauncherClick = true;
+      window.setTimeout(() => {
+        this.suppressLauncherClick = false;
+      }, 200);
+    }
+
+    this.activeDrag = null;
+    this.isDraggingLauncher.set(false);
+    this.isDraggingPanel.set(false);
+  }
+
+  @HostListener('window:resize')
+  onWindowResize(): void {
+    const lPos = this.launcherPos();
+    const lEl = this.launcherEl?.nativeElement;
+    if (lPos && lEl) {
+      const rect = lEl.getBoundingClientRect();
+      this.launcherPos.set(this.clampToViewport(lPos.x, lPos.y, rect.width, rect.height));
+    }
+
+    const pPos = this.panelPos();
+    const pEl = this.panelEl?.nativeElement;
+    if (pPos && pEl) {
+      const rect = pEl.getBoundingClientRect();
+      this.panelPos.set(this.clampToViewport(pPos.x, pPos.y, rect.width, rect.height));
+    }
+  }
+
+  private clampToViewport(
+    x: number,
+    y: number,
+    width: number,
+    height: number,
+  ): { x: number; y: number } {
+    const margin = 8;
+    const maxX = Math.max(margin, window.innerWidth - width - margin);
+    const maxY = Math.max(margin, window.innerHeight - height - margin);
+    return {
+      x: Math.min(Math.max(margin, x), maxX),
+      y: Math.min(Math.max(margin, y), maxY),
+    };
   }
 
   minimize(): void {
@@ -110,6 +277,7 @@ export class U2AssistantComponent implements OnInit, OnDestroy {
 
   toggleMaximize(): void {
     this.isMaximized.update((v) => !v);
+    window.setTimeout(() => this.onWindowResize(), 260);
   }
 
   toggleSound(): void {
