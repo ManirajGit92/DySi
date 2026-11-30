@@ -1,4 +1,5 @@
 import { CommonModule } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
 import { Component, HostListener, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { FormArray, FormBuilder, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
@@ -14,9 +15,11 @@ import {
   setDoc,
   where,
 } from '@angular/fire/firestore';
-import { Subscription } from 'rxjs';
+import { Subscription, firstValueFrom } from 'rxjs';
 
+import { CreateWebsiteProjectRequestDto } from '../../core/models/website-project-request.models';
 import { WebsiteDataService } from '../../core/services/website-data.service';
+import { WebsiteProjectRequestService } from '../../core/services/website-project-request.service';
 
 export interface SupportChatMessage {
   id: string;
@@ -128,6 +131,7 @@ export class MyProfileComponent implements OnInit, OnDestroy {
   private readonly fb = inject(FormBuilder);
   private readonly firestore = inject(Firestore);
   private readonly websiteData = inject(WebsiteDataService);
+  private readonly websiteProjectRequestApi = inject(WebsiteProjectRequestService);
   private readonly router = inject(Router);
 
   readonly user$ = this.websiteData.user$;
@@ -142,6 +146,7 @@ export class MyProfileComponent implements OnInit, OnDestroy {
   readonly currentUid = signal<string | null>(null);
   readonly signInProvider = signal<'google' | 'email'>('email');
   readonly submissionStatus = signal<'draft' | 'submitted'>('draft');
+  readonly submittedProjectId = signal<number | null>(null);
 
   // My Requirements Timeline state
   readonly requirements = signal<ProjectRequirementItem[]>([]);
@@ -683,16 +688,16 @@ export class MyProfileComponent implements OnInit, OnDestroy {
   });
 
   readonly profileForm = this.fb.nonNullable.group({
-    fullName: ['', Validators.required],
-    email: ['', [Validators.required, Validators.email]],
-    phoneNumber: [''],
+    fullName: ['', [Validators.required, Validators.maxLength(150)]],
+    email: ['', [Validators.required, Validators.email, Validators.maxLength(200)]],
+    phoneNumber: ['', [Validators.required, Validators.maxLength(20)]],
     contactAddress: [''],
     expectedCompletionDate: [''],
     projectBudget: [''],
-    businessType: ['E-commerce / Online Store', Validators.required],
-    primaryDomain: [''],
+    businessType: ['E-commerce / Online Store', [Validators.required, Validators.maxLength(100)]],
+    primaryDomain: ['', Validators.maxLength(255)],
     alternativeDomains: this.fb.array<string>([]),
-    projectDescription: [''],
+    projectDescription: ['', Validators.required],
     selectedTemplate: ['modern-commerce'],
   });
 
@@ -1176,13 +1181,43 @@ export class MyProfileComponent implements OnInit, OnDestroy {
     }
     if (status === 'submitted' && this.profileForm.invalid) {
       this.profileForm.markAllAsTouched();
-      this.showStatus('Please complete required fields before submitting.', 'error');
+      this.showStatus(
+        'Please complete all required fields (Full Name, Email, Phone Number, Business Type, and Project Description) before submitting.',
+        'error',
+      );
       return;
     }
 
     this.isSaving.set(true);
     try {
       const raw = this.profileForm.getRawValue();
+      const cleanAlternativeDomains = (raw.alternativeDomains as string[])
+        .map((d) => d.trim())
+        .filter(Boolean);
+
+      let apiMessage = 'Project requirement submitted successfully!';
+      let createdProjectId: number | null = null;
+
+      if (status === 'submitted') {
+        const apiDto: CreateWebsiteProjectRequestDto = {
+          fullName: raw.fullName.trim(),
+          emailAddress: raw.email.trim(),
+          phoneNumber: raw.phoneNumber.trim(),
+          contactAddress: raw.contactAddress.trim() || null,
+          businessType: raw.businessType.trim(),
+          primaryDomain: raw.primaryDomain.trim() || null,
+          expectedCompletionDate: raw.expectedCompletionDate.trim() || null,
+          projectBudget: this.parseBudget(raw.projectBudget),
+          projectDescription: raw.projectDescription.trim(),
+          alternativeDomains: cleanAlternativeDomains,
+        };
+
+        const apiResponse = await firstValueFrom(this.websiteProjectRequestApi.create(apiDto));
+        createdProjectId = apiResponse.projectId;
+        apiMessage = apiResponse.message || apiMessage;
+        this.submittedProjectId.set(createdProjectId);
+      }
+
       const payload: UserProfileRequirement = {
         uid,
         fullName: raw.fullName,
@@ -1194,52 +1229,58 @@ export class MyProfileComponent implements OnInit, OnDestroy {
         projectBudget: raw.projectBudget,
         businessType: raw.businessType,
         primaryDomain: raw.primaryDomain,
-        alternativeDomains: (raw.alternativeDomains as string[])
-          .map((d) => d.trim())
-          .filter(Boolean),
+        alternativeDomains: cleanAlternativeDomains,
         projectDescription: raw.projectDescription,
         selectedTemplate: raw.selectedTemplate,
         status,
         updatedAt: serverTimestamp(),
       };
 
-      const profileRef = doc(this.firestore, 'user_profiles', uid);
-      await setDoc(profileRef, payload, { merge: true });
+      try {
+        const profileRef = doc(this.firestore, 'user_profiles', uid);
+        await setDoc(profileRef, payload, { merge: true });
 
-      // Also record in user_requirements timeline collection
-      const reqId = this.selectedRequirementId() || `req_${Date.now().toString(36)}`;
-      const reqTitle =
-        raw.primaryDomain
-          ? `${raw.businessType} (${raw.primaryDomain})`
-          : `${raw.businessType} Website`;
-      const reqItem: ProjectRequirementItem = {
-        id: reqId,
-        uid,
-        title: reqTitle,
-        businessType: raw.businessType,
-        primaryDomain: raw.primaryDomain,
-        alternativeDomains: payload.alternativeDomains,
-        projectDescription: raw.projectDescription,
-        expectedCompletionDate: raw.expectedCompletionDate,
-        projectBudget: raw.projectBudget,
-        selectedTemplate: raw.selectedTemplate,
-        status,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      };
-      await setDoc(doc(this.firestore, 'user_requirements', reqId), reqItem, { merge: true });
-      this.selectedRequirementId.set(reqId);
+        // Also record in user_requirements timeline collection
+        const reqId = this.selectedRequirementId() || `req_${Date.now().toString(36)}`;
+        const reqTitle =
+          raw.primaryDomain
+            ? `${raw.businessType} (${raw.primaryDomain})`
+            : `${raw.businessType} Website`;
+        const reqItem: ProjectRequirementItem = {
+          id: reqId,
+          uid,
+          title: reqTitle,
+          businessType: raw.businessType,
+          primaryDomain: raw.primaryDomain,
+          alternativeDomains: payload.alternativeDomains,
+          projectDescription: raw.projectDescription,
+          expectedCompletionDate: raw.expectedCompletionDate,
+          projectBudget: raw.projectBudget,
+          selectedTemplate: raw.selectedTemplate,
+          status,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        };
+        await setDoc(doc(this.firestore, 'user_requirements', reqId), reqItem, { merge: true });
+        this.selectedRequirementId.set(reqId);
+      } catch (firestoreErr) {
+        if (status === 'draft') {
+          throw firestoreErr;
+        }
+        console.warn('Saved to Dotnet API, but Firestore sync failed:', firestoreErr);
+      }
 
       this.submissionStatus.set(status);
       if (status === 'submitted') {
         this.currentStep.set(4);
-        this.showStatus('Project requirement submitted successfully!', 'success');
+        const refSuffix = createdProjectId ? ` (Reference ID: #${createdProjectId})` : '';
+        this.showStatus(`${apiMessage}${refSuffix}`, 'success');
       } else {
         this.showStatus('Profile & requirement saved as draft.', 'success');
       }
     } catch (err) {
       console.error('Error saving profile:', err);
-      this.showStatus('Could not save profile. Check Firestore permissions.', 'error');
+      this.showStatus(this.extractSaveErrorMessage(err, status), 'error');
     } finally {
       this.isSaving.set(false);
     }
@@ -1585,6 +1626,35 @@ export class MyProfileComponent implements OnInit, OnDestroy {
     if (typeof value?.toDate === 'function') return value.toDate();
     if (typeof value?.seconds === 'number') return new Date(value.seconds * 1000);
     return new Date(value);
+  }
+
+  private parseBudget(value: string): number | null {
+    const cleaned = value.replace(/[^0-9.]/g, '').trim();
+    if (!cleaned) return null;
+    const parsed = Number(cleaned);
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+
+  private extractSaveErrorMessage(err: unknown, status: 'draft' | 'submitted'): string {
+    if (err instanceof HttpErrorResponse) {
+      if (err.status === 0) {
+        return 'Could not connect to the backend API. Make sure the Dotnet API is running.';
+      }
+      const validationErrors = err.error?.errors as Record<string, string[]> | undefined;
+      if (validationErrors && typeof validationErrors === 'object') {
+        const messages = Object.values(validationErrors).flat().filter(Boolean);
+        if (messages.length > 0) {
+          return messages.join(' ');
+        }
+      }
+      if (typeof err.error?.message === 'string' && err.error.message.trim()) {
+        return err.error.message;
+      }
+      return `API request failed with status ${err.status}.`;
+    }
+    return status === 'submitted'
+      ? 'Could not submit project requirement. Please try again.'
+      : 'Could not save draft. Check Firestore permissions.';
   }
 
   private showStatus(message: string, type: 'success' | 'error' | 'info'): void {
