@@ -1,0 +1,97 @@
+@if (resolvedHeaderMode !== 'no-header') {
+<header
+  class="site-header"
+  [class.site-header--full-width]="resolvedHeaderMode === 'full-width'"
+  [class.site-header--compact]="resolvedHeaderMode === 'no-full-width'"
+  [style.width]="resolvedHeaderMode === 'full-width' ? '100%' : (headerSettings?.headerWidth || 'fit-content')"
+>
+  <a class="brand" href="#home" (click)="$event.preventDefault(); selectSection('home')" aria-label="DySi home">
+    @if (headerSettings?.logoUrl) {
+    <img [src]="headerSettings?.logoUrl" [alt]="headerSettings?.logoAlt || 'Logo'"
+      [style.width]="headerSettings?.logoWidth" [style.height]="headerSettings?.logoHeight" class="brand__logo" />
+    } @else {
+    <span class="brand__mark">{{ (headerSettings?.websiteName || 'DySi').charAt(0) }}</span>
+    }
+    <span>{{ headerSettings?.websiteName || 'DySi' }}</span>
+  </a>
+
+  <nav *ngIf="showTopNavMenu" class="nav" [class.nav--open]="isMenuOpen()" aria-label="Primary navigation">
+    @for (item of menus; track item.id || item.sectionId) {
+    <a href="#{{ item.sectionId }}" [class.active]="activeSection === item.sectionId"
+      (click)="$event.preventDefault(); selectSection(item.sectionId)">
+      {{ item.title }}
+    </a>
+    }
+    @if (isAdmin) {
+    <a routerLink="/admin" class="admin-link" (click)="isMenuOpen.set(false)">Admin</a>
+    }
+    @if (isSuperAdmin) {
+    <a routerLink="/super-admin" class="super-admin-link" (click)="isMenuOpen.set(false)">Super Admin</a>
+    }
+    @if (!(user$ | async)) {
+      <a routerLink="/admin" class="admin-link auth-login-link" (click)="isMenuOpen.set(false)">Sign In</a>
+    }
+  </nav>
+
+  <div class="header-actions">
+    @if (user$ | async; as user) {
+      <div class="user-dropdown-wrap" (click)="$event.stopPropagation()">
+        <button
+          type="button"
+          class="user-avatar-trigger"
+          [attr.aria-expanded]="isProfileMenuOpen()"
+          aria-label="User menu"
+          (click)="toggleProfileMenu($event)"
+        >
+          @if (user.photoURL) {
+            <img [src]="user.photoURL" class="user-avatar-nav" [alt]="user.displayName || 'User'" />
+          } @else {
+            <span class="user-avatar-initial">{{ getUserInitial(user) }}</span>
+          }
+          <i class="fa-solid fa-chevron-down avatar-caret" [class.is-open]="isProfileMenuOpen()"></i>
+        </button>
+
+        @if (isProfileMenuOpen()) {
+          <div class="user-dropdown-menu" role="menu">
+            <div class="dropdown-user-summary">
+              <strong>{{ user.displayName || 'User' }}</strong>
+              <span>{{ user.email }}</span>
+            </div>
+            <div class="dropdown-divider"></div>
+            <a routerLink="/profile" class="dropdown-item" role="menuitem" (click)="closeProfileMenu(); isMenuOpen.set(false)">
+              <i class="fa-regular fa-user"></i>
+              <span>View Profile</span>
+            </a>
+            <button type="button" class="dropdown-item dropdown-item--danger" role="menuitem" (click)="handleSignOut()">
+              <i class="fa-solid fa-right-from-bracket"></i>
+              <span>Sign Out</span>
+            </button>
+          </div>
+        }
+      </div>
+    }
+
+    <div class="search" [class.search--open]="isSearchOpen()">
+      @if (isSearchOpen()) {
+      <input type="search" placeholder="Search menu" [value]="searchTerm()"
+        (input)="searchTerm.set($any($event.target).value)" />
+      <div class="search__results">
+        @for (item of filteredMenus(); track item.id || item.sectionId) {
+        <button type="button" (click)="selectSection(item.sectionId)">{{ item.title }}</button>
+        }
+      </div>
+      }
+      <button class="theme-toggle" type="button" aria-label="Search menu" (click)="isSearchOpen.set(!isSearchOpen())">
+        <i class="fa-solid fa-magnifying-glass"></i>
+      </button>
+    </div>
+    <button class="theme-toggle" type="button" aria-label="Toggle theme" (click)="themeToggled.emit()">
+      <i class="fa-solid" [class.fa-moon]="!isDarkTheme" [class.fa-sun]="isDarkTheme"></i>
+    </button>
+    <button *ngIf="showTopNavMenu" class="menu-toggle" type="button" aria-label="Toggle menu"
+      [attr.aria-expanded]="isMenuOpen()" (click)="isMenuOpen.set(!isMenuOpen())">
+      <i class="fa-solid" [class.fa-bars]="!isMenuOpen()" [class.fa-xmark]="isMenuOpen()"></i>
+    </button>
+  </div>
+</header>
+}

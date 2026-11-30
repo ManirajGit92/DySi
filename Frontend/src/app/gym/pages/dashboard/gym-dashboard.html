@@ -1,0 +1,504 @@
+<div class="gd-page">
+  <!-- Row 1: 5 Fitness KPI Cards -->
+  <section class="gd-kpi-grid">
+    <app-gym-stat-card
+      label="Current Weight"
+      [value]="latest().weightKg + ' kg'"
+      icon="fa-solid fa-weight-scale"
+      tone="purple"
+      [trendText]="weightDelta()"
+      trendIcon="fa-solid fa-arrow-down"
+      trendType="positive"
+    />
+    <app-gym-stat-card
+      label="Body Fat"
+      [value]="latest().bodyFatPct + ' %'"
+      icon="fa-solid fa-fire-flame-curved"
+      tone="peach"
+      [trendText]="bodyFatDelta()"
+      trendIcon="fa-solid fa-arrow-down"
+      trendType="positive"
+    />
+    <app-gym-stat-card
+      label="Muscle Mass"
+      [value]="latest().muscleMassKg + ' kg'"
+      icon="fa-solid fa-dumbbell"
+      tone="blue"
+      [trendText]="muscleDelta()"
+      trendIcon="fa-solid fa-arrow-up"
+      trendType="positive"
+    />
+    <app-gym-stat-card
+      label="BMI"
+      [value]="'' + latest().bmi"
+      icon="fa-solid fa-heart-pulse"
+      tone="amber"
+      [trendText]="bmiStatus()"
+      trendIcon="fa-solid fa-check"
+      trendType="positive"
+    />
+    <app-gym-stat-card
+      label="Workout Streak"
+      [value]="gymData.workoutStreakDays() + ' Days'"
+      icon="fa-solid fa-fire"
+      tone="mint"
+      [trendText]="'Best: ' + gymData.bestStreakDays() + ' Days'"
+      trendIcon="fa-solid fa-award"
+      trendType="positive"
+    />
+  </section>
+
+  <!-- Row 2: Progress Overview + Body Metrics + Goal Progress -->
+  <section class="gd-row-three">
+    <!-- Progress Overview -->
+    <div class="g-card gd-chart-card">
+      <div class="g-card-head">
+        <h3><i class="fa-solid fa-chart-line"></i> Progress Overview</h3>
+        <select class="gd-range-select" [ngModel]="selectedRange()" (ngModelChange)="selectedRange.set($event)">
+          @for (opt of rangeOptions; track opt) {
+            <option [value]="opt">{{ opt }}</option>
+          }
+        </select>
+      </div>
+      <app-gym-progress-chart [labels]="chartLabels()" [series]="chartSeries()" />
+    </div>
+
+    <!-- Body Metrics -->
+    <div class="g-card gd-metrics-card">
+      <div class="g-card-head">
+        <h3><i class="fa-regular fa-user"></i> Body Metrics</h3>
+      </div>
+      <div class="gd-metrics-body">
+        <div class="gd-silhouette" aria-hidden="true">
+          <svg viewBox="0 0 90 190" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <circle cx="45" cy="20" r="13" fill="#94a3b8" />
+            <path d="M26 42 C26 35 64 35 64 42 L72 86 L62 88 L58 58 L56 102 L61 178 L49 178 L45 122 L41 178 L29 178 L34 102 L32 58 L28 88 L18 86 Z" fill="#94a3b8" />
+            <line x1="25" y1="54" x2="65" y2="54" stroke="#7c3aed" stroke-width="2" stroke-dasharray="3 2" />
+            <line x1="30" y1="84" x2="60" y2="84" stroke="#10b981" stroke-width="2" stroke-dasharray="3 2" />
+            <line x1="29" y1="104" x2="61" y2="104" stroke="#3b82f6" stroke-width="2" stroke-dasharray="3 2" />
+          </svg>
+        </div>
+        <div class="gd-metrics-list">
+          @for (item of bodyMetricsList(); track item.label) {
+            <div class="gd-metric-row">
+              <span class="gd-m-label">{{ item.label }}</span>
+              <strong class="gd-m-val">{{ item.value }}</strong>
+              <span class="gd-m-delta">{{ item.delta }}</span>
+            </div>
+          }
+          <a routerLink="/gym/body-composition" class="gd-more-metrics">
+            More Metrics <i class="fa-solid fa-arrow-right"></i>
+          </a>
+        </div>
+      </div>
+    </div>
+
+    <!-- Goal Progress -->
+    <div class="g-card gd-goals-card">
+      <div class="g-card-head">
+        <h3><i class="fa-solid fa-bullseye"></i> Goal Progress</h3>
+        <a routerLink="/gym/goals" class="g-btn-outline gd-mini-btn">
+          <i class="fa-regular fa-pen-to-square"></i> Edit Goals
+        </a>
+      </div>
+
+      <div class="gd-goals-list">
+        @for (goal of topGoals(); track goal.id; let idx = $index) {
+          <div class="gd-goal-item">
+            <div class="gd-goal-top">
+              <span class="gd-goal-icon" [class]="'tone-' + idx">
+                <i [class]="idx === 0 ? 'fa-solid fa-weight-scale' : idx === 1 ? 'fa-solid fa-fire-flame-curved' : 'fa-solid fa-dumbbell'"></i>
+              </span>
+              <div class="gd-goal-copy">
+                <strong>{{ goal.name }}</strong>
+                <span>{{ goal.targetValue }} {{ goal.unit }} (from {{ goal.startValue }} {{ goal.unit }})</span>
+              </div>
+              <span class="gd-goal-pct" [class.is-done]="progressService.computeGoalPercent(goal) >= 100">
+                {{ progressService.computeGoalPercent(goal) }}%
+                @if (progressService.computeGoalPercent(goal) >= 100) {
+                  <i class="fa-solid fa-check"></i>
+                }
+              </span>
+            </div>
+            <div class="g-progress-track">
+              <div
+                class="g-progress-fill"
+                [class.is-green]="idx === 0"
+                [class.is-blue]="idx === 1"
+                [style.width.%]="progressService.computeGoalPercent(goal)"
+              ></div>
+            </div>
+          </div>
+        }
+      </div>
+    </div>
+  </section>
+
+  <!-- Row 3: Today's Workout + Today's Nutrition + This Week -->
+  <section class="gd-row-mid">
+    <!-- Today's Workout -->
+    <div class="g-card gd-workout-card">
+      <div class="g-card-head">
+        <h3><i class="fa-solid fa-dumbbell"></i> Today's Workout</h3>
+        <a routerLink="/gym/my-plan" class="g-link-btn">View Plan <i class="fa-solid fa-arrow-right"></i></a>
+      </div>
+      @if (todayWorkout(); as wk) {
+        <div class="gd-workout-body">
+          <img [src]="wk.imageUrl" [alt]="wk.name" class="gd-workout-img" />
+          <div class="gd-workout-info">
+            <h4>{{ wk.name }}</h4>
+            <p>{{ wk.targetMuscles.join(' · ') }}</p>
+            <div class="gd-workout-meta">
+              <span><i class="fa-regular fa-clock"></i> {{ wk.durationMinutes }} min</span>
+              <span><i class="fa-solid fa-list-check"></i> {{ wk.exercises.length }} exercises</span>
+            </div>
+            <button type="button" class="g-btn-primary gd-start-btn" (click)="startTodayWorkout()">
+              <i class="fa-solid fa-play"></i> Start Workout
+            </button>
+          </div>
+        </div>
+      }
+    </div>
+
+    <!-- Today's Nutrition -->
+    <div class="g-card gd-nutrition-card">
+      <div class="g-card-head">
+        <h3><i class="fa-solid fa-utensils"></i> Today's Nutrition</h3>
+        <a routerLink="/gym/nutrition" class="g-link-btn">Log Food <i class="fa-solid fa-arrow-right"></i></a>
+      </div>
+      <div class="gd-cal-row">
+        <div>
+          <strong class="gd-cal-num">{{ nutritionTotals().calories | number }}</strong>
+          <span class="gd-cal-target"> / {{ nutritionTargets().calories | number }} kcal</span>
+        </div>
+        <span class="gd-cal-pct">{{ nutritionTotals().caloriesPct }}%</span>
+      </div>
+      <div class="g-progress-track">
+        <div class="g-progress-fill" [style.width.%]="nutritionTotals().caloriesPct"></div>
+      </div>
+
+      <div class="gd-macro-grid">
+        <div class="gd-macro-tile is-pink">
+          <span>Protein</span>
+          <strong>{{ nutritionTotals().protein }} g</strong>
+          <small>({{ nutritionTotals().proteinPct }}%)</small>
+        </div>
+        <div class="gd-macro-tile is-amber">
+          <span>Carbs</span>
+          <strong>{{ nutritionTotals().carbs }} g</strong>
+          <small>({{ nutritionTotals().carbsPct }}%)</small>
+        </div>
+        <div class="gd-macro-tile is-yellow">
+          <span>Fats</span>
+          <strong>{{ nutritionTotals().fat }} g</strong>
+          <small>({{ nutritionTotals().fatPct }}%)</small>
+        </div>
+        <div class="gd-macro-tile is-blue">
+          <span>Water</span>
+          <strong>{{ nutritionTotals().waterLiters }} L</strong>
+          <small>({{ nutritionTotals().waterPct }}%)</small>
+        </div>
+      </div>
+    </div>
+
+    <!-- This Week Summary -->
+    <div class="g-card gd-week-card">
+      <div class="g-card-head">
+        <h3><i class="fa-regular fa-calendar-check"></i> This Week</h3>
+        <span class="gd-week-ratio"><strong>{{ weeklySummary().completed }} / {{ weeklySummary().planned }}</strong> Workouts Completed</span>
+      </div>
+      <div class="gd-week-strip">
+        @for (item of weeklySummary().items; track item.day) {
+          <div class="gd-day-pill" [class]="'is-' + item.status">
+            <span>{{ item.day }}</span>
+            <div class="gd-day-circle">
+              @if (item.status === 'completed') {
+                <i class="fa-solid fa-check"></i>
+              } @else if (item.status === 'missed') {
+                <i class="fa-solid fa-xmark"></i>
+              } @else {
+                <span class="gd-empty-dot"></span>
+              }
+            </div>
+          </div>
+        }
+      </div>
+      <div class="gd-week-footer">
+        <span>Weekly Completion</span>
+        <strong>{{ weeklySummary().pct }}%</strong>
+      </div>
+    </div>
+  </section>
+
+  <!-- Row 4: Recent Progress Photos + Training Plan + Health/Quick Actions -->
+  <section class="gd-row-bottom">
+    <!-- Recent Progress Photos -->
+    <div class="g-card gd-photos-card">
+      <div class="g-card-head">
+        <h3><i class="fa-regular fa-images"></i> Recent Progress Photos</h3>
+        <a routerLink="/gym/progress" class="g-link-btn">View All <i class="fa-solid fa-arrow-right"></i></a>
+      </div>
+      <div class="gd-photo-strip">
+        @for (ph of recentPhotos(); track ph.id) {
+          <div class="gd-photo-item">
+            <img [src]="ph.imageUrl" [alt]="ph.label" />
+            <span class="gd-photo-date">{{ ph.date | date: 'MMM d, y' }}</span>
+            <span class="g-pill">{{ ph.weightKg }} kg</span>
+          </div>
+        }
+      </div>
+    </div>
+
+    <!-- Training Plan -->
+    <div class="g-card gd-plan-card">
+      <div class="g-card-head">
+        <h3><i class="fa-regular fa-calendar"></i> Training Plan</h3>
+        <span class="g-pill">This Week</span>
+      </div>
+      <div class="gd-plan-list">
+        @for (item of weeklySummary().items; track item.day) {
+          <div class="gd-plan-row">
+            <span class="gd-plan-day">{{ item.day }}</span>
+            <span class="gd-plan-title">{{ item.title }}</span>
+            <span class="gd-plan-status" [class]="'is-' + item.status">
+              @if (item.status === 'completed') {
+                <i class="fa-solid fa-check"></i>
+              } @else {
+                <i class="fa-regular fa-circle"></i>
+              }
+            </span>
+          </div>
+        }
+      </div>
+    </div>
+
+    <!-- Right Stack: Health & Lifestyle + Quick Actions -->
+    <div class="gd-right-stack">
+      <div class="g-card gd-health-card">
+        <div class="g-card-head">
+          <h3><i class="fa-regular fa-heart"></i> Health &amp; Lifestyle</h3>
+        </div>
+        <div class="gd-health-grid">
+          <div class="gd-health-tile is-purple">
+            <i class="fa-solid fa-bed"></i>
+            <div>
+              <span>Sleep</span>
+              <strong>{{ lifestyle().sleepHours }} h {{ lifestyle().sleepMinutes }} m</strong>
+              <small class="g-pill is-green">{{ lifestyle().sleepQuality }}</small>
+            </div>
+          </div>
+          <div class="gd-health-tile is-mint">
+            <i class="fa-solid fa-shoe-prints"></i>
+            <div>
+              <span>Steps</span>
+              <strong>{{ lifestyle().dailySteps | number }}</strong>
+              <small>Goal: {{ lifestyle().stepsGoal | number }}</small>
+            </div>
+          </div>
+          <div class="gd-health-tile is-rose">
+            <i class="fa-solid fa-heart-pulse"></i>
+            <div>
+              <span>Resting HR</span>
+              <strong>{{ lifestyle().restingHeartRate }} bpm</strong>
+              <small class="g-pill is-green">{{ lifestyle().heartRateStatus }}</small>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="g-card gd-actions-card">
+        <div class="g-card-head">
+          <h3><i class="fa-solid fa-bolt"></i> Quick Actions</h3>
+        </div>
+        <div class="gd-quick-grid">
+          <button type="button" class="gd-qa-btn is-purple" (click)="activeModal.set('workout')">
+            <i class="fa-solid fa-dumbbell"></i>
+            <span>Log Workout</span>
+          </button>
+          <button type="button" class="gd-qa-btn is-green" (click)="activeModal.set('food')">
+            <i class="fa-solid fa-utensils"></i>
+            <span>Log Food</span>
+          </button>
+          <button type="button" class="gd-qa-btn is-blue" (click)="activeModal.set('measurement')">
+            <i class="fa-solid fa-ruler-vertical"></i>
+            <span>Add Measurement</span>
+          </button>
+          <button type="button" class="gd-qa-btn is-pink" (click)="activeModal.set('photo')">
+            <i class="fa-solid fa-camera"></i>
+            <span>Upload Photo</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<!-- Quick Modal: Log Workout -->
+<app-gym-modal
+  [open]="activeModal() === 'workout'"
+  title="Log Workout"
+  subtitle="Record a completed training session"
+  icon="fa-solid fa-dumbbell"
+  (close)="activeModal.set(null)"
+>
+  <form [formGroup]="quickWorkoutForm" (ngSubmit)="submitQuickWorkout()">
+    <div class="g-form-grid">
+      <div class="g-field g-full">
+        <label>Workout Name</label>
+        <input type="text" formControlName="title" placeholder="e.g. Upper Body Strength" />
+      </div>
+      <div class="g-field">
+        <label>Category</label>
+        <select formControlName="category">
+          @for (cat of workoutService.categories; track cat) {
+            <option [value]="cat">{{ cat }}</option>
+          }
+        </select>
+      </div>
+      <div class="g-field">
+        <label>Duration (minutes)</label>
+        <input type="number" formControlName="durationMinutes" min="5" />
+      </div>
+      <div class="g-field g-full">
+        <label>Session Notes</label>
+        <textarea rows="2" formControlName="notes" placeholder="How did the session feel?"></textarea>
+      </div>
+    </div>
+    <div class="g-modal-actions">
+      <button type="button" class="g-btn-outline" (click)="activeModal.set(null)">Cancel</button>
+      <button type="submit" class="g-btn-primary">Save Workout</button>
+    </div>
+  </form>
+</app-gym-modal>
+
+<!-- Quick Modal: Log Food -->
+<app-gym-modal
+  [open]="activeModal() === 'food'"
+  title="Log Food Entry"
+  subtitle="Add a meal to today's nutrition tracker"
+  icon="fa-solid fa-utensils"
+  (close)="activeModal.set(null)"
+>
+  <form [formGroup]="quickFoodForm" (ngSubmit)="submitQuickFood()">
+    <div class="g-form-grid">
+      <div class="g-field">
+        <label>Meal</label>
+        <select formControlName="meal">
+          @for (m of nutritionService.mealCategories; track m) {
+            <option [value]="m">{{ m }}</option>
+          }
+        </select>
+      </div>
+      <div class="g-field">
+        <label>Serving Size</label>
+        <input type="text" formControlName="servingSize" placeholder="e.g. 1 bowl" />
+      </div>
+      <div class="g-field g-full">
+        <label>Food Name</label>
+        <input type="text" formControlName="name" placeholder="e.g. Grilled Salmon & Rice" />
+      </div>
+      <div class="g-field">
+        <label>Calories (kcal)</label>
+        <input type="number" formControlName="calories" />
+      </div>
+      <div class="g-field">
+        <label>Protein (g)</label>
+        <input type="number" formControlName="protein" />
+      </div>
+      <div class="g-field">
+        <label>Carbs (g)</label>
+        <input type="number" formControlName="carbs" />
+      </div>
+      <div class="g-field">
+        <label>Fat (g)</label>
+        <input type="number" formControlName="fat" />
+      </div>
+    </div>
+    <div class="g-modal-actions">
+      <button type="button" class="g-btn-outline" (click)="activeModal.set(null)">Cancel</button>
+      <button type="submit" class="g-btn-primary">Add Food</button>
+    </div>
+  </form>
+</app-gym-modal>
+
+<!-- Quick Modal: Add Measurement -->
+<app-gym-modal
+  [open]="activeModal() === 'measurement'"
+  title="Add Body Measurement"
+  subtitle="Track your latest body metrics"
+  icon="fa-solid fa-ruler-vertical"
+  (close)="activeModal.set(null)"
+>
+  <form [formGroup]="quickMeasurementForm" (ngSubmit)="submitQuickMeasurement()">
+    <div class="g-form-grid">
+      <div class="g-field">
+        <label>Date</label>
+        <input type="date" formControlName="date" />
+      </div>
+      <div class="g-field">
+        <label>Weight (kg)</label>
+        <input type="number" step="0.1" formControlName="weightKg" />
+      </div>
+      <div class="g-field">
+        <label>Body Fat (%)</label>
+        <input type="number" step="0.1" formControlName="bodyFatPct" />
+      </div>
+      <div class="g-field">
+        <label>Muscle Mass (kg)</label>
+        <input type="number" step="0.1" formControlName="muscleMassKg" />
+      </div>
+      <div class="g-field">
+        <label>Chest (cm)</label>
+        <input type="number" step="0.1" formControlName="chestCm" />
+      </div>
+      <div class="g-field">
+        <label>Waist (cm)</label>
+        <input type="number" step="0.1" formControlName="waistCm" />
+      </div>
+      <div class="g-field g-full">
+        <label>Notes</label>
+        <textarea rows="2" formControlName="notes" placeholder="Morning fasted weigh-in..."></textarea>
+      </div>
+    </div>
+    <div class="g-modal-actions">
+      <button type="button" class="g-btn-outline" (click)="activeModal.set(null)">Cancel</button>
+      <button type="submit" class="g-btn-primary">Save Measurement</button>
+    </div>
+  </form>
+</app-gym-modal>
+
+<!-- Quick Modal: Upload Progress Photo -->
+<app-gym-modal
+  [open]="activeModal() === 'photo'"
+  title="Upload Progress Photo"
+  subtitle="Add a visual milestone to your transformation timeline"
+  icon="fa-solid fa-camera"
+  (close)="activeModal.set(null)"
+>
+  <form [formGroup]="quickPhotoForm" (ngSubmit)="submitQuickPhoto()">
+    <div class="g-form-grid">
+      <div class="g-field">
+        <label>Date</label>
+        <input type="date" formControlName="date" />
+      </div>
+      <div class="g-field">
+        <label>Weight at Upload (kg)</label>
+        <input type="number" step="0.1" formControlName="weightKg" />
+      </div>
+      <div class="g-field g-full">
+        <label>Milestone Label</label>
+        <input type="text" formControlName="label" placeholder="e.g. Month 4 Check-in" />
+      </div>
+      <div class="g-field g-full">
+        <label>Upload Image File</label>
+        <input type="file" accept="image/*" (change)="onPhotoFileSelected($event)" />
+      </div>
+    </div>
+    <div class="g-modal-actions">
+      <button type="button" class="g-btn-outline" (click)="activeModal.set(null)">Cancel</button>
+      <button type="submit" class="g-btn-primary" [disabled]="isUploadingPhoto()">
+        {{ isUploadingPhoto() ? 'Uploading...' : 'Save Photo' }}
+      </button>
+    </div>
+  </form>
+</app-gym-modal>

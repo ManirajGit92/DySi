@@ -1,0 +1,381 @@
+<div class="super-admin-page" [class.dark-theme]="isDarkTheme">
+  <div class="sa-container">
+    <!-- Top Header -->
+    <header class="sa-header">
+      <div class="sa-header-top">
+        <div class="sa-brand">
+          <div class="sa-crown-badge">
+            <i class="fa-solid fa-crown"></i>
+          </div>
+          <div>
+            <h1>Super Admin Portal</h1>
+            <p>Manage platform users, roles, permissions and security in a single, powerful portal.</p>
+          </div>
+        </div>
+
+        @if (user$ | async; as currentUser) {
+          <div class="sa-profile-chip">
+            <span class="sa-avatar">{{ getInitial(currentUser.displayName, currentUser.email) }}</span>
+            <div class="sa-profile-meta">
+              <strong>{{ currentUser.displayName || currentUser.email }}</strong>
+              <span>Super Admin</span>
+            </div>
+          </div>
+        }
+      </div>
+
+      <!-- Quick Action Bar -->
+      <div class="sa-action-bar">
+        <button type="button" class="sa-pill-btn sa-pill-btn--ghost" (click)="toggleTheme()">
+          <i class="fa-solid" [class.fa-sun]="isDarkTheme" [class.fa-moon]="!isDarkTheme"></i>
+          <span>{{ isDarkTheme ? 'Light Mode' : 'Dark Mode' }}</span>
+        </button>
+        <a class="sa-pill-btn sa-pill-btn--ghost" routerLink="/admin">
+          <i class="fa-solid fa-gear"></i>
+          <span>Admin Portal</span>
+        </a>
+        <a class="sa-pill-btn sa-pill-btn--ghost" routerLink="/">
+          <i class="fa-regular fa-eye"></i>
+          <span>View Webpage</span>
+        </a>
+        <button type="button" class="sa-pill-btn sa-pill-btn--primary" (click)="signOut()">
+          <i class="fa-solid fa-right-from-bracket"></i>
+          <span>Sign Out</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- 4 KPI Sparkline Cards -->
+    <section class="sa-kpi-grid">
+      <!-- Total Users -->
+      <article class="sa-kpi-card sa-kpi-card--blue">
+        <div class="kpi-body">
+          <span class="kpi-icon"><i class="fa-solid fa-users"></i></span>
+          <div class="kpi-text">
+            <span class="kpi-label">TOTAL USERS</span>
+            <div class="kpi-val-row">
+              <strong>{{ stats().total }}</strong>
+              <span class="kpi-pill kpi-pill--green">All Accounts</span>
+            </div>
+          </div>
+        </div>
+        <svg class="kpi-wave" viewBox="0 0 220 34" preserveAspectRatio="none" aria-hidden="true">
+          <path d="M0 24 Q45 10 95 22 T220 14 L220 34 L0 34 Z" fill="rgba(59, 130, 246, 0.16)" />
+          <path d="M0 24 Q45 10 95 22 T220 14" fill="none" stroke="#3b82f6" stroke-width="2" />
+        </svg>
+      </article>
+
+      <!-- Admins -->
+      <article class="sa-kpi-card sa-kpi-card--green">
+        <div class="kpi-body">
+          <span class="kpi-icon"><i class="fa-solid fa-user-shield"></i></span>
+          <div class="kpi-text">
+            <span class="kpi-label">ADMINS</span>
+            <div class="kpi-val-row">
+              <strong>{{ stats().admins }}</strong>
+              <span class="kpi-pill kpi-pill--green">Active</span>
+            </div>
+          </div>
+        </div>
+        <svg class="kpi-wave" viewBox="0 0 220 34" preserveAspectRatio="none" aria-hidden="true">
+          <path d="M0 26 Q55 12 110 22 T220 12 L220 34 L0 34 Z" fill="rgba(16, 185, 129, 0.16)" />
+          <path d="M0 26 Q55 12 110 22 T220 12" fill="none" stroke="#10b981" stroke-width="2" />
+        </svg>
+      </article>
+
+      <!-- Super Admins -->
+      <article class="sa-kpi-card sa-kpi-card--amber">
+        <div class="kpi-body">
+          <span class="kpi-icon"><i class="fa-solid fa-crown"></i></span>
+          <div class="kpi-text">
+            <span class="kpi-label">SUPER ADMINS</span>
+            <div class="kpi-val-row">
+              <strong>{{ stats().superAdmins }}</strong>
+              <span class="kpi-pill kpi-pill--amber">Root</span>
+            </div>
+          </div>
+        </div>
+        <svg class="kpi-wave" viewBox="0 0 220 34" preserveAspectRatio="none" aria-hidden="true">
+          <path d="M0 26 Q52 18 110 24 T220 14 L220 34 L0 34 Z" fill="rgba(245, 158, 11, 0.16)" />
+          <path d="M0 26 Q52 18 110 24 T220 14" fill="none" stroke="#f59e0b" stroke-width="2" />
+        </svg>
+      </article>
+
+      <!-- Restricted Users -->
+      <article class="sa-kpi-card sa-kpi-card--red">
+        <div class="kpi-body">
+          <span class="kpi-icon"><i class="fa-solid fa-user-slash"></i></span>
+          <div class="kpi-text">
+            <span class="kpi-label">RESTRICTED USERS</span>
+            <div class="kpi-val-row">
+              <strong>{{ stats().restricted }}</strong>
+              <span class="kpi-pill kpi-pill--red">Blocked</span>
+            </div>
+          </div>
+        </div>
+        <svg class="kpi-wave" viewBox="0 0 220 34" preserveAspectRatio="none" aria-hidden="true">
+          <path d="M0 24 Q48 14 102 24 T220 12 L220 34 L0 34 Z" fill="rgba(239, 68, 68, 0.16)" />
+          <path d="M0 24 Q48 14 102 24 T220 12" fill="none" stroke="#ef4444" stroke-width="2" />
+        </svg>
+      </article>
+    </section>
+
+    <!-- User Access Management Card -->
+    <main class="sa-card">
+      <div class="sa-card-head">
+        <div class="sa-card-title">
+          <span class="title-icon"><i class="fa-solid fa-users"></i></span>
+          <div>
+            <h2>User Access Management</h2>
+            <p>Search, manage user access, roles and account status.</p>
+          </div>
+        </div>
+
+        <div class="sa-filter-pills">
+          <button type="button" [class.active]="filterRole() === 'all'" (click)="filterRole.set('all')">All</button>
+          <button type="button" [class.active]="filterRole() === 'admin'" (click)="filterRole.set('admin')">Admins</button>
+          <button type="button" [class.active]="filterRole() === 'super_admin'" (click)="filterRole.set('super_admin')">Super Admins</button>
+          <button type="button" [class.active]="filterRole() === 'restricted'" (click)="filterRole.set('restricted')">Restricted</button>
+          <button type="button" [class.active]="filterRole() === 'allowed'" (click)="filterRole.set('allowed')">Allowed</button>
+        </div>
+      </div>
+
+      <div class="sa-toolbar">
+        <div class="sa-search-box">
+          <i class="fa-solid fa-magnifying-glass"></i>
+          <input
+            type="search"
+            placeholder="Search by name or email..."
+            [ngModel]="searchQuery()"
+            (ngModelChange)="searchQuery.set($event)"
+          />
+        </div>
+
+        <button type="button" class="sa-pill-btn sa-pill-btn--ghost" (click)="exportUsersCsv()">
+          <i class="fa-solid fa-download"></i>
+          <span>Export</span>
+        </button>
+      </div>
+
+      <div class="sa-table-wrap">
+        <table class="sa-table">
+          <thead>
+            <tr>
+              <th>USER</th>
+              <th>AUTHENTICATION</th>
+              <th>LAST LOGIN</th>
+              <th class="text-center">ADMIN ACCESS</th>
+              <th class="text-center">SUPER ADMIN</th>
+              <th class="text-center">SYSTEM ACCESS</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (u of filteredUsers(); track u.uid) {
+              <tr [class.is-restricted]="u.isRestricted">
+                <td>
+                  <div class="user-cell">
+                    @if (u.photoURL) {
+                      <img [src]="u.photoURL" [alt]="u.displayName" class="user-avatar-img" />
+                    } @else {
+                      <span class="user-avatar-fallback">{{ getInitial(u.displayName, u.email) }}</span>
+                    }
+                    <div class="user-info">
+                      <strong>{{ u.displayName || 'No Name' }}</strong>
+                      <span>{{ u.email }}</span>
+                    </div>
+                  </div>
+                </td>
+                <td>
+                  <span class="provider-pill" [class.provider-pill--google]="u.providerId === 'google.com'">
+                    <i class="fa-brands" [class.fa-google]="u.providerId === 'google.com'" *ngIf="u.providerId === 'google.com'"></i>
+                    <i class="fa-regular fa-envelope" *ngIf="u.providerId !== 'google.com'"></i>
+                    {{ u.providerId === 'google.com' ? 'Google' : 'Email' }}
+                  </span>
+                </td>
+                <td>
+                  <span class="date-cell">
+                    {{ u.lastLogin?.seconds ? (u.lastLogin.seconds * 1000 | date:'medium') : 'Never' }}
+                  </span>
+                </td>
+                <td class="text-center">
+                  <label class="sa-switch">
+                    <input
+                      type="checkbox"
+                      [checked]="u.isAdmin"
+                      (change)="toggleAdmin(u)"
+                      [disabled]="u.email === 'manirajmca.ac@gmail.com'"
+                    />
+                    <span class="sa-switch-track"></span>
+                  </label>
+                </td>
+                <td class="text-center">
+                  <label class="sa-switch">
+                    <input
+                      type="checkbox"
+                      [checked]="u.isSuperAdmin"
+                      (change)="toggleSuperAdmin(u)"
+                      [disabled]="u.email === 'manirajmca.ac@gmail.com'"
+                    />
+                    <span class="sa-switch-track"></span>
+                  </label>
+                </td>
+                <td class="text-center">
+                  <button
+                    type="button"
+                    class="access-pill-btn"
+                    [class.access-pill-btn--allow]="u.isRestricted"
+                    [class.access-pill-btn--restrict]="!u.isRestricted"
+                    [disabled]="u.email === 'manirajmca.ac@gmail.com'"
+                    (click)="toggleAccess(u)"
+                  >
+                    <i class="fa-solid" [class.fa-check]="u.isRestricted" [class.fa-user-slash]="!u.isRestricted"></i>
+                    <span>{{ u.isRestricted ? 'Allow' : 'Restrict' }}</span>
+                  </button>
+                </td>
+              </tr>
+            } @empty {
+              <tr>
+                <td colspan="6" class="empty-cell">No users found matching your search.</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </main>
+
+    <!-- Admin Section Permissions Card -->
+    <section class="sa-card">
+      <div class="sa-card-head">
+        <div class="sa-card-title">
+          <span class="title-icon"><i class="fa-solid fa-shield-halved"></i></span>
+          <div>
+            <h2>Admin Section Permissions</h2>
+            <p>Manage visibility and operation access for each admin section or module (Super Admins always have full access).</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="sa-table-wrap">
+        <table class="sa-table sa-permissions-table">
+          <thead>
+            <tr>
+              <th>USER / EMAIL</th>
+              @for (sec of sectionsMeta; track sec.id) {
+                <th class="text-center">
+                  <div class="perm-col-head">
+                    <i class="fa-solid" [class]="sec.icon"></i>
+                    <span>{{ sec.label }}</span>
+                  </div>
+                </th>
+              }
+            </tr>
+          </thead>
+          <tbody>
+            @for (admin of adminsWithPermissions(); track admin.uid) {
+              @if (admin.email !== 'manirajmca.ac@gmail.com') {
+                <tr>
+                  <td>
+                    <div class="user-cell">
+                      @if (admin.photoURL) {
+                        <img [src]="admin.photoURL" [alt]="admin.displayName" class="user-avatar-img" />
+                      } @else {
+                        <span class="user-avatar-fallback user-avatar-fallback--green">{{ getInitial(admin.displayName, admin.email) }}</span>
+                      }
+                      <div class="user-info">
+                        <strong>{{ admin.displayName || 'No Name' }}</strong>
+                        <span>{{ admin.email }}</span>
+                      </div>
+                    </div>
+                  </td>
+                  @for (sec of sectionsMeta; track sec.id) {
+                    <td class="text-center">
+                      <label class="sa-switch sa-switch--sm">
+                        <input
+                          type="checkbox"
+                          [checked]="admin.sections[sec.id] !== false"
+                          (change)="toggleSectionPermission(admin, sec.id)"
+                        />
+                        <span class="sa-switch-track"></span>
+                      </label>
+                    </td>
+                  }
+                </tr>
+              }
+            } @empty {
+              <tr>
+                <td colspan="8" class="empty-cell">No administrators found to manage.</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Security Audit Trail Card -->
+    <section class="sa-card">
+      <div class="sa-card-head">
+        <div class="sa-card-title">
+          <span class="title-icon"><i class="fa-solid fa-clipboard-list"></i></span>
+          <div>
+            <h2>Security Audit Trail</h2>
+            <p>View and monitor key user and permission changes for security and compliance.</p>
+          </div>
+        </div>
+
+        <div class="audit-controls">
+          <select class="sa-select" [ngModel]="logActionFilter()" (ngModelChange)="logActionFilter.set($event)">
+            @for (act of logActionOptions(); track act) {
+              <option [value]="act">{{ act === 'all' ? 'All Actions' : (act.replace('_', ' ') | titlecase) }}</option>
+            }
+          </select>
+          <button type="button" class="sa-pill-btn sa-pill-btn--primary" (click)="exportAuditLogCsv()">
+            <i class="fa-solid fa-download"></i>
+            <span>Export Log</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="sa-table-wrap">
+        <table class="sa-table">
+          <thead>
+            <tr>
+              <th>DATE &amp; TIME</th>
+              <th>PERFORMED BY</th>
+              <th>ACTION</th>
+              <th>TARGET ACCOUNT</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (log of filteredLogs(); track log.id) {
+              <tr>
+                <td>
+                  <span class="date-cell">
+                    {{ log.timestamp?.seconds ? (log.timestamp.seconds * 1000 | date:'medium') : 'Just now' }}
+                  </span>
+                </td>
+                <td>
+                  <div class="user-cell user-cell--compact">
+                    <span class="user-avatar-fallback user-avatar-fallback--sm">{{ getInitial(log.performedBy) }}</span>
+                    <span>{{ log.performedBy }}</span>
+                  </div>
+                </td>
+                <td>
+                  <span class="audit-action-pill" [class]="'audit-action-pill--' + (log.action || 'default')">
+                    {{ (log.action || 'update').replace('_', ' ') | titlecase }}
+                  </span>
+                </td>
+                <td>
+                  <strong>{{ log.email }}</strong>
+                </td>
+              </tr>
+            } @empty {
+              <tr>
+                <td colspan="4" class="empty-cell">No security logs recorded yet.</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+</div>

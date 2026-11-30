@@ -1,0 +1,436 @@
+@use '../../styles/gym-shared' as *;
+
+.gd-page {
+  display: flex;
+  flex-direction: column;
+  gap: 1.15rem;
+}
+
+.gd-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.95rem;
+}
+
+.gd-row-three {
+  display: grid;
+  grid-template-columns: minmax(0, 1.38fr) minmax(260px, 0.95fr) minmax(260px, 0.95fr);
+  gap: 1.1rem;
+  align-items: stretch;
+}
+
+.gd-range-select {
+  border-radius: 10px;
+  border: 1px solid #d8cef5;
+  background: #faf8ff;
+  color: #1e1b4b;
+  padding: 0.38rem 0.7rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+  outline: none;
+}
+
+/* Body Metrics */
+.gd-metrics-body {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr);
+  gap: 0.85rem;
+  align-items: center;
+}
+
+.gd-silhouette svg {
+  width: 100%;
+  max-height: 185px;
+  display: block;
+}
+
+.gd-metrics-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.48rem;
+}
+
+.gd-metric-row {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.32rem 0.55rem;
+  border-radius: 9px;
+  background: #faf8ff;
+  font-size: 0.8rem;
+}
+
+.gd-m-label { color: #64748b; font-weight: 600; }
+.gd-m-val   { color: #1e1b4b; font-weight: 800; }
+.gd-m-delta {
+  padding: 0.12rem 0.45rem;
+  border-radius: 999px;
+  background: #dcfce7;
+  color: #15803d;
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+.gd-more-metrics {
+  margin-top: 0.35rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  padding: 0.45rem 0.85rem;
+  border-radius: 10px;
+  background: #f5f3ff;
+  border: 1px solid #e4ddf9;
+  color: #6d28d9;
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+/* Goal Progress */
+.gd-mini-btn {
+  padding: 0.32rem 0.7rem;
+  font-size: 0.74rem;
+}
+
+.gd-goals-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.gd-goal-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.gd-goal-top {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.gd-goal-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  font-size: 0.88rem;
+  flex-shrink: 0;
+
+  &.tone-0 { background: #dcfce7; color: #15803d; }
+  &.tone-1 { background: #dbeafe; color: #2563eb; }
+  &.tone-2 { background: #ede9fe; color: #7c3aed; }
+}
+
+.gd-goal-copy {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+
+  strong { font-size: 0.84rem; color: #1e1b4b; }
+  span   { font-size: 0.72rem; color: #64748b; }
+}
+
+.gd-goal-pct {
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: #6d28d9;
+
+  &.is-done { color: #15803d; }
+}
+
+/* Row 3: Today's Workout, Nutrition, This Week */
+.gd-row-mid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.1rem;
+}
+
+.gd-workout-body {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr);
+  gap: 0.9rem;
+  align-items: center;
+}
+
+.gd-workout-img {
+  width: 112px;
+  height: 100px;
+  border-radius: 14px;
+  object-fit: cover;
+}
+
+.gd-workout-info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+
+  h4 { margin: 0; font-size: 0.96rem; font-weight: 800; color: #1e1b4b; }
+  p  { margin: 0; font-size: 0.76rem; color: #64748b; }
+}
+
+.gd-workout-meta {
+  display: flex;
+  gap: 0.75rem;
+  font-size: 0.74rem;
+  color: #475569;
+  font-weight: 600;
+  i { color: #7c3aed; margin-right: 3px; }
+}
+
+.gd-start-btn {
+  margin-top: 0.3rem;
+  padding: 0.48rem 0.95rem;
+  font-size: 0.8rem;
+  align-self: flex-start;
+}
+
+/* Today's Nutrition */
+.gd-cal-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-bottom: 0.4rem;
+}
+
+.gd-cal-num    { font-size: 1.15rem; font-weight: 800; color: #1e1b4b; }
+.gd-cal-target { font-size: 0.82rem; color: #64748b; font-weight: 600; }
+.gd-cal-pct    { font-size: 0.82rem; font-weight: 800; color: #6d28d9; }
+
+.gd-macro-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.45rem;
+  margin-top: 0.8rem;
+}
+
+.gd-macro-tile {
+  border-radius: 12px;
+  padding: 0.55rem 0.45rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 0.1rem;
+
+  span   { font-size: 0.68rem; font-weight: 700; color: #475569; }
+  strong { font-size: 0.84rem; font-weight: 800; color: #1e1b4b; }
+  small  { font-size: 0.66rem; color: #64748b; font-weight: 600; }
+
+  &.is-pink   { background: #fdf2f8; }
+  &.is-amber  { background: #fff7ed; }
+  &.is-yellow { background: #fefce8; }
+  &.is-blue   { background: #eff6ff; }
+}
+
+/* This Week */
+.gd-week-ratio { font-size: 0.76rem; color: #64748b; strong { color: #1e1b4b; } }
+
+.gd-week-strip {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 0.4rem;
+  margin-top: 0.65rem;
+}
+
+.gd-day-pill {
+  border-radius: 12px;
+  padding: 0.55rem 0.2rem;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #475569;
+
+  &.is-completed {
+    background: #ecfdf5;
+    border-color: #a7f3d0;
+    color: #047857;
+  }
+
+  &.is-missed {
+    background: #fef2f2;
+    border-color: #fecaca;
+    color: #dc2626;
+  }
+}
+
+.gd-day-circle {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 0.72rem;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+
+  .is-completed & {
+    background: #10b981;
+    border-color: #10b981;
+    color: #ffffff;
+  }
+}
+
+.gd-empty-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #cbd5e1;
+}
+
+.gd-week-footer {
+  margin-top: 0.85rem;
+  padding-top: 0.65rem;
+  border-top: 1px solid #f1ecfe;
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.8rem;
+  color: #64748b;
+  strong { color: #6d28d9; }
+}
+
+/* Row 4: Photos + Training Plan + Health/Quick Actions */
+.gd-row-bottom {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr) minmax(0, 1.15fr);
+  gap: 1.1rem;
+  align-items: stretch;
+}
+
+.gd-photo-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.65rem;
+}
+
+.gd-photo-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.32rem;
+  text-align: center;
+
+  img {
+    width: 100%;
+    height: 145px;
+    border-radius: 13px;
+    object-fit: cover;
+    border: 1px solid #e7e2f8;
+  }
+}
+
+.gd-photo-date {
+  font-size: 0.71rem;
+  font-weight: 700;
+  color: #475569;
+}
+
+/* Training Plan */
+.gd-plan-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.gd-plan-row {
+  display: grid;
+  grid-template-columns: 44px 1fr auto;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.5rem 0.35rem;
+  border-bottom: 1px solid #f3eefe;
+  font-size: 0.82rem;
+
+  &:last-child { border-bottom: none; }
+}
+
+.gd-plan-day   { font-weight: 800; color: #1e1b4b; }
+.gd-plan-title { color: #475569; font-weight: 600; }
+.gd-plan-status {
+  color: #cbd5e1;
+  &.is-completed { color: #10b981; }
+}
+
+/* Right Stack */
+.gd-right-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.gd-health-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.55rem;
+}
+
+.gd-health-tile {
+  border-radius: 13px;
+  padding: 0.65rem 0.6rem;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.45rem;
+
+  i { font-size: 0.95rem; margin-top: 2px; }
+  span   { display: block; font-size: 0.7rem; font-weight: 700; color: #64748b; }
+  strong { display: block; font-size: 0.86rem; font-weight: 800; color: #1e1b4b; }
+  small  { font-size: 0.66rem; color: #64748b; font-weight: 600; }
+
+  &.is-purple { background: #f5f3ff; i { color: #7c3aed; } }
+  &.is-mint   { background: #ecfdf5; i { color: #10b981; } }
+  &.is-rose   { background: #fff1f2; i { color: #e11d48; } }
+}
+
+.gd-quick-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.55rem;
+}
+
+.gd-qa-btn {
+  border: 1px solid transparent;
+  border-radius: 13px;
+  padding: 0.75rem 0.4rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.38rem;
+  font-size: 0.73rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+
+  i { font-size: 1.05rem; }
+
+  &:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 14px rgba(76, 29, 149, 0.1);
+  }
+
+  &.is-purple { background: #f3e8ff; color: #6d28d9; border-color: #e9d5ff; }
+  &.is-green  { background: #dcfce7; color: #15803d; border-color: #bbf7d0; }
+  &.is-blue   { background: #dbeafe; color: #1d4ed8; border-color: #bfdbfe; }
+  &.is-pink   { background: #fce7f3; color: #be185d; border-color: #fbcfe8; }
+}
+
+/* Responsive */
+@media (max-width: 1320px) {
+  .gd-kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .gd-row-three, .gd-row-mid, .gd-row-bottom { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 820px) {
+  .gd-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .gd-row-three, .gd-row-mid, .gd-row-bottom { grid-template-columns: 1fr; }
+  .gd-health-grid { grid-template-columns: 1fr; }
+  .gd-quick-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
