@@ -24,27 +24,57 @@
         }
       </div>
 
-      <!-- Quick Action Bar -->
+      <!-- Quick Action Bar & Portal View Switcher -->
       <div class="sa-action-bar">
-        <button type="button" class="sa-pill-btn sa-pill-btn--ghost" (click)="toggleTheme()">
-          <i class="fa-solid" [class.fa-sun]="isDarkTheme" [class.fa-moon]="!isDarkTheme"></i>
-          <span>{{ isDarkTheme ? 'Light Mode' : 'Dark Mode' }}</span>
-        </button>
-        <a class="sa-pill-btn sa-pill-btn--ghost" routerLink="/admin">
-          <i class="fa-solid fa-gear"></i>
-          <span>Admin Portal</span>
-        </a>
-        <a class="sa-pill-btn sa-pill-btn--ghost" routerLink="/">
-          <i class="fa-regular fa-eye"></i>
-          <span>View Webpage</span>
-        </a>
-        <button type="button" class="sa-pill-btn sa-pill-btn--primary" (click)="signOut()">
-          <i class="fa-solid fa-right-from-bracket"></i>
-          <span>Sign Out</span>
-        </button>
+        <div class="sa-view-switcher" role="tablist" aria-label="Super Admin sections">
+          <button
+            type="button"
+            class="sa-switch-tab"
+            [class.active]="activePortalTab() === 'users'"
+            (click)="activePortalTab.set('users')"
+          >
+            <i class="fa-solid fa-users-gear"></i>
+            <span>Users &amp; Security</span>
+          </button>
+          <button
+            type="button"
+            class="sa-switch-tab"
+            [class.active]="activePortalTab() === 'requirements'"
+            (click)="activePortalTab.set('requirements')"
+          >
+            <i class="fa-solid fa-clipboard-list"></i>
+            <span>Project Requirements</span>
+          </button>
+        </div>
+
+        <div class="sa-action-bar-right">
+          <button type="button" class="sa-pill-btn sa-pill-btn--ghost" (click)="toggleTheme()">
+            <i class="fa-solid" [class.fa-sun]="isDarkTheme" [class.fa-moon]="!isDarkTheme"></i>
+            <span>{{ isDarkTheme ? 'Light Mode' : 'Dark Mode' }}</span>
+          </button>
+          <a class="sa-pill-btn sa-pill-btn--ghost" routerLink="/admin">
+            <i class="fa-solid fa-gear"></i>
+            <span>Admin Portal</span>
+          </a>
+          <a class="sa-pill-btn sa-pill-btn--ghost" routerLink="/">
+            <i class="fa-regular fa-eye"></i>
+            <span>View Webpage</span>
+          </a>
+          <button type="button" class="sa-pill-btn sa-pill-btn--primary" (click)="signOut()">
+            <i class="fa-solid fa-right-from-bracket"></i>
+            <span>Sign Out</span>
+          </button>
+        </div>
       </div>
     </header>
 
+    @if (activePortalTab() === 'requirements') {
+      <app-project-requirements
+        [currentUserName]="(user$ | async)?.displayName || (user$ | async)?.email || 'Super Admin'"
+        [currentUserEmail]="(user$ | async)?.email || ''"
+        [adminUsers]="adminsWithPermissions()"
+      />
+    } @else {
     <!-- 4 KPI Sparkline Cards -->
     <section class="sa-kpi-grid">
       <!-- Total Users -->
@@ -377,5 +407,6 @@
         </table>
       </div>
     </section>
+    }
   </div>
 </div>

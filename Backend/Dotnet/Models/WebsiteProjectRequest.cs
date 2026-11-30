@@ -30,6 +30,12 @@ public class WebsiteProjectRequest
 
     public string ProjectDescription { get; set; } = string.Empty;
 
+    [Required, MaxLength(50)]
+    public string Status { get; set; } = "New";
+
+    [MaxLength(150)]
+    public string? AssignedTo { get; set; }
+
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
     public DateTime? UpdatedAt { get; set; }
@@ -37,4 +43,8 @@ public class WebsiteProjectRequest
     public ICollection<WebsiteProjectAlternativeDomain>
         AlternativeDomains { get; set; }
         = new List<WebsiteProjectAlternativeDomain>();
+
+    public ICollection<WebsiteProjectComment>
+        Comments { get; set; }
+        = new List<WebsiteProjectComment>();
 }

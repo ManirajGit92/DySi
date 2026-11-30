@@ -24,8 +24,10 @@
   --sa-shadow-md: 0 12px 32px rgba(109, 40, 217, 0.09);
   --sa-shadow-glow: 0 8px 22px rgba(124, 58, 237, 0.34);
 
+  width: 100%;
+  box-sizing: border-box;
   min-height: 100vh;
-  padding: 1.5rem 1.5rem 3rem;
+  padding: 1.25rem 1.5rem 2.5rem;
   font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   color: var(--sa-text);
   background:
@@ -58,8 +60,9 @@
 }
 
 .sa-container {
-  max-width: 1360px;
-  margin: 0 auto;
+  width: 100%;
+  max-width: none;
+  margin: 0;
   display: flex;
   flex-direction: column;
   gap: 1.35rem;
@@ -155,8 +158,61 @@
 .sa-action-bar {
   display: flex;
   align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.sa-action-bar-right {
+  display: flex;
+  align-items: center;
   flex-wrap: wrap;
   gap: 0.65rem;
+}
+
+.sa-view-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.3rem;
+  border-radius: 14px;
+  background: var(--sa-surface);
+  border: 1px solid var(--sa-border);
+  box-shadow: var(--sa-shadow-sm);
+}
+
+.sa-switch-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.48rem 0.95rem;
+  border-radius: 10px;
+  border: none;
+  background: transparent;
+  color: var(--sa-text-secondary);
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.18s ease;
+
+  i {
+    color: var(--sa-primary);
+  }
+
+  &:hover {
+    background: var(--sa-surface-hover);
+    color: var(--sa-text);
+  }
+
+  &.active {
+    background: var(--sa-gradient);
+    color: #ffffff;
+    box-shadow: var(--sa-shadow-glow);
+
+    i {
+      color: #ffffff;
+    }
+  }
 }
 
 .sa-pill-btn {

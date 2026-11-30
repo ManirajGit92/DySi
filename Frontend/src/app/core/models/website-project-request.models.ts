@@ -1,3 +1,5 @@
+export type ProjectRequestStatus = 'New' | 'Under Review' | 'In Progress' | 'Completed';
+
 export interface CreateWebsiteProjectRequestDto {
   fullName: string;
   emailAddress: string;
@@ -23,6 +25,15 @@ export interface WebsiteProjectAlternativeDomainResponse {
   domainName: string;
 }
 
+export interface WebsiteProjectCommentResponse {
+  id: number;
+  projectRequestId: number;
+  authorName: string;
+  authorEmail: string | null;
+  commentText: string;
+  createdAt: string;
+}
+
 export interface WebsiteProjectRequestResponse {
   id: number;
   fullName: string;
@@ -34,7 +45,30 @@ export interface WebsiteProjectRequestResponse {
   expectedCompletionDate: string | null;
   projectBudget: number | null;
   projectDescription: string;
+  status: ProjectRequestStatus;
+  assignedTo: string | null;
   createdAt: string;
   updatedAt: string | null;
   alternativeDomains: WebsiteProjectAlternativeDomainResponse[];
+  comments: WebsiteProjectCommentResponse[];
+}
+
+export interface UpdateProjectStatusResponse {
+  success: boolean;
+  id: number;
+  status: ProjectRequestStatus;
+  updatedAt: string;
+}
+
+export interface AssignProjectResponse {
+  success: boolean;
+  id: number;
+  assignedTo: string | null;
+  updatedAt: string;
+}
+
+export interface AddProjectCommentDto {
+  authorName: string;
+  authorEmail?: string | null;
+  commentText: string;
 }

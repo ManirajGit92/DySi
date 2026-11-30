@@ -19,6 +19,9 @@ public class AppDbContext : DbContext
     public DbSet<WebsiteProjectAlternativeDomain> AlternativeDomains
         => Set<WebsiteProjectAlternativeDomain>();
 
+    public DbSet<WebsiteProjectComment> WebsiteProjectComments
+        => Set<WebsiteProjectComment>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -29,6 +32,12 @@ public class AppDbContext : DbContext
 
         modelBuilder.Entity<WebsiteProjectRequest>()
             .HasMany(x => x.AlternativeDomains)
+            .WithOne(x => x.ProjectRequest)
+            .HasForeignKey(x => x.ProjectRequestId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<WebsiteProjectRequest>()
+            .HasMany(x => x.Comments)
             .WithOne(x => x.ProjectRequest)
             .HasForeignKey(x => x.ProjectRequestId)
             .OnDelete(DeleteBehavior.Cascade);

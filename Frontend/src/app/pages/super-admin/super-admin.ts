@@ -3,13 +3,14 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { WebsiteDataService } from '../../core/services/website-data.service';
+import { ProjectRequirementsComponent } from './project-requirements/project-requirements';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { firstValueFrom } from 'rxjs';
 
 @Component({
   selector: 'app-super-admin',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [CommonModule, FormsModule, RouterLink, ProjectRequirementsComponent],
   templateUrl: './super-admin.html',
   styleUrls: ['./super-admin.scss']
 })
@@ -17,6 +18,7 @@ export class SuperAdminComponent {
   private websiteData = inject(WebsiteDataService);
   private router = inject(Router);
 
+  readonly activePortalTab = signal<'users' | 'requirements'>('users');
   readonly user$ = this.websiteData.user$;
   readonly users = toSignal(this.websiteData.usersWithRoles$, { initialValue: [] });
   readonly logs = toSignal(this.websiteData.accessControlLogs$, { initialValue: [] });

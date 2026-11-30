@@ -66,6 +66,7 @@ public class WebsiteProjectRequestsController : ControllerBase
     {
         var project = await _context.WebsiteProjectRequests
             .Include(x => x.AlternativeDomains)
+            .Include(x => x.Comments.OrderByDescending(c => c.CreatedAt))
             .FirstOrDefaultAsync(x => x.Id == id);
 
         if (project == null)
@@ -85,9 +86,102 @@ public class WebsiteProjectRequestsController : ControllerBase
     {
         var projects = await _context.WebsiteProjectRequests
             .Include(x => x.AlternativeDomains)
+            .Include(x => x.Comments.OrderByDescending(c => c.CreatedAt))
             .OrderByDescending(x => x.CreatedAt)
             .ToListAsync();
 
         return Ok(projects);
+    }
+
+    // PATCH: api/WebsiteProjectRequests/1/status
+    [HttpPatch("{id:int}/status")]
+    public async Task<IActionResult> UpdateStatus(
+        int id,
+        [FromBody] UpdateProjectStatusDto dto)
+    {
+        var allowedStatuses = new[] { "New", "Under Review", "In Progress", "Completed" };
+        if (!allowedStatuses.Contains(dto.Status))
+        {
+            return BadRequest(new
+            {
+                message = "Invalid status. Allowed values: New, Under Review, In Progress, Completed."
+            });
+        }
+
+        var project = await _context.WebsiteProjectRequests.FindAsync(id);
+        if (project == null)
+        {
+            return NotFound(new { message = "Project requirement not found." });
+        }
+
+        project.Status = dto.Status;
+        project.UpdatedAt = DateTime.UtcNow;
+
+        await _context.SaveChangesAsync();
+
+        return Ok(new
+        {
+            success = true,
+            id = project.Id,
+            status = project.Status,
+            updatedAt = project.UpdatedAt
+        });
+    }
+
+    // PATCH: api/WebsiteProjectRequests/1/assign
+    [HttpPatch("{id:int}/assign")]
+    public async Task<IActionResult> AssignProject(
+        int id,
+        [FromBody] AssignProjectDto dto)
+    {
+        var project = await _context.WebsiteProjectRequests.FindAsync(id);
+        if (project == null)
+        {
+            return NotFound(new { message = "Project requirement not found." });
+        }
+
+        project.AssignedTo = string.IsNullOrWhiteSpace(dto.AssignedTo)
+            ? null
+            : dto.AssignedTo.Trim();
+        project.UpdatedAt = DateTime.UtcNow;
+
+        await _context.SaveChangesAsync();
+
+        return Ok(new
+        {
+            success = true,
+            id = project.Id,
+            assignedTo = project.AssignedTo,
+            updatedAt = project.UpdatedAt
+        });
+    }
+
+    // POST: api/WebsiteProjectRequests/1/comments
+    [HttpPost("{id:int}/comments")]
+    public async Task<IActionResult> AddComment(
+        int id,
+        [FromBody] AddProjectCommentDto dto)
+    {
+        var project = await _context.WebsiteProjectRequests.FindAsync(id);
+        if (project == null)
+        {
+            return NotFound(new { message = "Project requirement not found." });
+        }
+
+        var comment = new WebsiteProjectComment
+        {
+            ProjectRequestId = id,
+            AuthorName = dto.AuthorName.Trim(),
+            AuthorEmail = dto.AuthorEmail?.Trim(),
+            CommentText = dto.CommentText.Trim(),
+            CreatedAt = DateTime.UtcNow
+        };
+
+        _context.WebsiteProjectComments.Add(comment);
+        project.UpdatedAt = DateTime.UtcNow;
+
+        await _context.SaveChangesAsync();
+
+        return Ok(comment);
     }
 }

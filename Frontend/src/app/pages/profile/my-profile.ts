@@ -879,6 +879,127 @@ export class MyProfileComponent implements OnInit, OnDestroy {
     }
   }
 
+  onDescriptionPaste(event: ClipboardEvent, target: 'profile' | 'requirement'): void {
+    const html = event.clipboardData?.getData('text/html')?.trim();
+    if (!html) return;
+
+    const formatted = this.convertHtmlToAlignedText(html);
+    if (!formatted) return;
+
+    event.preventDefault();
+    const textarea = event.target as HTMLTextAreaElement | null;
+    const currentValue =
+      target === 'profile'
+        ? this.profileForm.controls.projectDescription.value || ''
+        : this.reqEditorDescription() || '';
+
+    const start = textarea?.selectionStart ?? currentValue.length;
+    const end = textarea?.selectionEnd ?? currentValue.length;
+    const nextValue = currentValue.slice(0, start) + formatted + currentValue.slice(end);
+
+    if (target === 'profile') {
+      this.profileForm.controls.projectDescription.setValue(nextValue);
+      this.profileForm.controls.projectDescription.markAsDirty();
+    } else {
+      this.reqEditorDescription.set(nextValue);
+    }
+
+    if (textarea) {
+      const nextCursor = start + formatted.length;
+      window.requestAnimationFrame(() => {
+        textarea.selectionStart = nextCursor;
+        textarea.selectionEnd = nextCursor;
+      });
+    }
+  }
+
+  private convertHtmlToAlignedText(html: string): string {
+    const parser = new DOMParser();
+    const doc = parser.parseFromString(html, 'text/html');
+    const body = doc.body;
+    if (!body) return '';
+
+    const walk = (node: Node, listDepth: number): string => {
+      if (node.nodeType === Node.TEXT_NODE) {
+        return (node.textContent || '').replace(/\u00a0/g, ' ').replace(/[ \t\r\n]+/g, ' ');
+      }
+      if (node.nodeType !== Node.ELEMENT_NODE) return '';
+
+      const el = node as HTMLElement;
+      const tag = el.tagName.toLowerCase();
+
+      if (tag === 'script' || tag === 'style' || tag === 'meta' || tag === 'link') {
+        return '';
+      }
+      if (tag === 'br') {
+        return '\n';
+      }
+
+      if (tag === 'ul' || tag === 'ol') {
+        const isOrdered = tag === 'ol';
+        const items: string[] = [];
+        let index = 1;
+        for (const child of Array.from(el.children)) {
+          if (child.tagName.toLowerCase() === 'li') {
+            const indent = '  '.repeat(listDepth);
+            const marker = isOrdered ? `${index}. ` : '• ';
+            index++;
+            const itemText = this.collectChildText(child, listDepth + 1, walk).trim();
+            if (itemText) {
+              items.push(`${indent}${marker}${itemText}`);
+            }
+          }
+        }
+        return items.length ? `\n${items.join('\n')}\n` : '';
+      }
+
+      if (tag === 'li') {
+        const indent = '  '.repeat(Math.max(0, listDepth - 1));
+        const itemText = this.collectChildText(el, listDepth, walk).trim();
+        return itemText ? `\n${indent}• ${itemText}` : '';
+      }
+
+      const content = this.collectChildText(el, listDepth, walk);
+
+      if (tag === 'h1' || tag === 'h2' || tag === 'h3' || tag === 'h4' || tag === 'h5' || tag === 'h6') {
+        const trimmed = content.trim();
+        return trimmed ? `\n\n${trimmed}\n` : '';
+      }
+
+      if (tag === 'p' || tag === 'blockquote' || tag === 'pre') {
+        const trimmed = content.trim();
+        return trimmed ? `\n${trimmed}\n` : '';
+      }
+
+      if (tag === 'div' || tag === 'section' || tag === 'article' || tag === 'tr') {
+        const trimmed = content.trim();
+        return trimmed ? `\n${trimmed}` : '';
+      }
+
+      return content;
+    };
+
+    const raw = walk(body, 0);
+    return raw
+      .split('\n')
+      .map((line) => line.replace(/[ \t]+$/g, '').replace(/^[ \t]+(?=[^•\d\s])/g, ''))
+      .join('\n')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim();
+  }
+
+  private collectChildText(
+    parent: Node,
+    listDepth: number,
+    walk: (node: Node, depth: number) => string,
+  ): string {
+    let out = '';
+    for (const child of Array.from(parent.childNodes)) {
+      out += walk(child, listDepth);
+    }
+    return out;
+  }
+
   applyDescriptionFormat(action: 'bold' | 'italic' | 'underline' | 'bullet' | 'quote' | 'clear'): void {
     const ctrl = this.profileForm.controls.projectDescription;
     const current = ctrl.value || '';
