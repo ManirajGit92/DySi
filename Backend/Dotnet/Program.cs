@@ -1,5 +1,5 @@
 using Microsoft.EntityFrameworkCore;
-using DynamicWebsite.Api.Data;
+using Dysi.Api.Data;
 
 var builder = WebApplication.CreateBuilder(args);
 

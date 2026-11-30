@@ -1,7 +1,7 @@
 using Microsoft.EntityFrameworkCore;
-using DynamicWebsite.Api.Models;
+using Dysi.Api.Models;
 
-namespace DynamicWebsite.Api.Data;
+namespace Dysi.Api.Data;
 
 public class AppDbContext : DbContext
 {

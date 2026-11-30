@@ -1,4 +1,4 @@
-namespace DynamicWebsite.Api.Models;
+namespace Dysi.Api.Models;
 // test git
 public class Website
 {
