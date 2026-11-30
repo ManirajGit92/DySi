@@ -1,0 +1,40 @@
+
+using System.ComponentModel.DataAnnotations;
+
+namespace Dysi.Api.Models;
+
+public class WebsiteProjectRequest
+{
+    public int Id { get; set; }
+
+    [Required, MaxLength(150)]
+    public string FullName { get; set; } = string.Empty;
+
+    [Required, EmailAddress, MaxLength(200)]
+    public string EmailAddress { get; set; } = string.Empty;
+
+    [Required, MaxLength(20)]
+    public string PhoneNumber { get; set; } = string.Empty;
+
+    public string? ContactAddress { get; set; }
+
+    [Required, MaxLength(100)]
+    public string BusinessType { get; set; } = string.Empty;
+
+    [MaxLength(255)]
+    public string? PrimaryDomain { get; set; }
+
+    public DateTime? ExpectedCompletionDate { get; set; }
+
+    public decimal? ProjectBudget { get; set; }
+
+    public string ProjectDescription { get; set; } = string.Empty;
+
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+
+    public DateTime? UpdatedAt { get; set; }
+
+    public ICollection<WebsiteProjectAlternativeDomain>
+        AlternativeDomains { get; set; }
+        = new List<WebsiteProjectAlternativeDomain>();
+}
