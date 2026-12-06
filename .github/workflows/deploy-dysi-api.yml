@@ -1,4 +1,3 @@
-
 name: Build and deploy Dysi API to Azure
 
 on:
@@ -7,21 +6,21 @@ on:
       - main
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
-
-    permissions:
-      contents: read
 
     steps:
       - name: Checkout source code
         uses: actions/checkout@v4
 
-      - name: Setup .NET
+      - name: Setup .NET 10
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '10.x'
+          dotnet-version: '10.0.x'
 
       - name: Restore dependencies
         run: dotnet restore Backend/Dotnet/Dysi.Api.csproj
@@ -32,7 +31,7 @@ jobs:
       - name: Publish .NET API
         run: dotnet publish Backend/Dotnet/Dysi.Api.csproj --configuration Release --no-build -o ./publish
 
-      - name: Upload build artifact
+      - name: Upload deployment artifact
         uses: actions/upload-artifact@v4
         with:
           name: dysi-api
@@ -47,22 +46,21 @@ jobs:
       contents: read
 
     steps:
-      - name: Download build artifact
+      - name: Download deployment artifact
         uses: actions/download-artifact@v4
         with:
           name: dysi-api
           path: ./publish
 
-      - name: Login to Azure
+      - name: Login to Azure using GitHub OIDC
         uses: azure/login@v2
         with:
-          client-id: ${{ AZURE_CLIENT_ID }}
-          tenant-id: ${{ AZURE_TENANT_ID }}
-          subscription-id: ${{ AZURE_SUBSCRIPTION_ID }}
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
       - name: Deploy to Azure Web App
         uses: azure/webapps-deploy@v3
         with:
           app-name: 'dysi-web-app'
-          slot-name: 'Production'
           package: ./publish
