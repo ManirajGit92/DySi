@@ -1,11 +1,8 @@
 using Microsoft.EntityFrameworkCore;
 using Dysi.Api.Data;
-
 var builder = WebApplication.CreateBuilder(args);
-
 // Register controllers
 builder.Services.AddControllers();
-
 // Register SQL Server
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseSqlServer(
@@ -15,11 +12,9 @@ builder.Services.AddDbContext<AppDbContext>(options =>
         sqlOptions => sqlOptions.EnableRetryOnFailure()
     )
 );
-
 // Enable Swagger
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
-
 // Angular CORS
 builder.Services.AddCors(options =>
 {
@@ -33,16 +28,10 @@ builder.Services.AddCors(options =>
 });
 
 var app = builder.Build();
-
 app.UseSwagger();
 app.UseSwaggerUI();
-
 app.UseHttpsRedirection();
-
 app.UseCors("AngularPolicy");
-
 app.UseAuthorization();
-
 app.MapControllers();
-
 app.Run();
