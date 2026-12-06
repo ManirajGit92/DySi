@@ -1,4 +1,5 @@
 export const environment = {
+  apiBaseUrl: 'http://localhost:5292/api',
   firebaseConfig: {
     apiKey: 'AIzaSyBWaYlUpX5ro-5JFu7WeCdPDru6wMelszM',
     authDomain: 'dysi-553d1.firebaseapp.com',

@@ -411,6 +411,7 @@
                     rows="9"
                     [ngModel]="reqEditorDescription()"
                     (ngModelChange)="reqEditorDescription.set($event)"
+                    (paste)="onDescriptionPaste($event, 'requirement')"
                     [readonly]="selectedRequirement()?.status === 'approved'"
                     placeholder="Describe your website goals, key features, and preferences..."
                   ></textarea>
@@ -1433,6 +1434,7 @@
                   <textarea
                     rows="11"
                     formControlName="projectDescription"
+                    (paste)="onDescriptionPaste($event, 'profile')"
                     placeholder="Describe your website goals, key pages, features, and design preferences..."
                   ></textarea>
                 } @else {
@@ -1519,6 +1521,9 @@
           <div class="submitted-icon"><i class="fa-solid fa-circle-check"></i></div>
           <h2>Project Requirement {{ submissionStatus() === 'submitted' ? 'Submitted!' : 'Saved' }}</h2>
           <p>Thank you, <strong>{{ profileForm.controls.fullName.value || user.displayName }}</strong>. Your profile and website requirement have been saved to your account.</p>
+          @if (submittedProjectId(); as projectId) {
+            <p><strong>Reference ID:</strong> #{{ projectId }}</p>
+          }
           <div class="submitted-actions">
             <button type="button" class="p-btn p-btn--outline" (click)="currentStep.set(1)">Edit Profile &amp; Requirement</button>
             <a routerLink="/" class="p-btn p-btn--primary">Back to Website</a>

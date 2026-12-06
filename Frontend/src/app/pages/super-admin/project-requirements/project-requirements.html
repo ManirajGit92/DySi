@@ -1,0 +1,822 @@
+<div class="pr-screen">
+  <!-- Top Module Header & Global Search -->
+  <div class="pr-top-bar">
+    <div class="pr-title-group">
+      <span class="pr-title-badge"><i class="fa-solid fa-clipboard-list"></i></span>
+      <div>
+        <h2>Project Requirements</h2>
+        <p>View and manage user project requirements submitted from My Profile.</p>
+      </div>
+    </div>
+
+    <div class="pr-top-actions">
+      <div class="pr-global-search">
+        <i class="fa-solid fa-magnifying-glass"></i>
+        <input
+          type="search"
+          placeholder="Search by user, email, project, or keyword..."
+          [ngModel]="globalSearch()"
+          (ngModelChange)="onSearchChange('global', $event)"
+        />
+      </div>
+      <button
+        type="button"
+        class="pr-icon-btn"
+        title="Refresh requirements"
+        [disabled]="isLoading()"
+        (click)="loadRequirements()"
+      >
+        <i class="fa-solid fa-rotate" [class.fa-spin]="isLoading()"></i>
+      </button>
+    </div>
+  </div>
+
+  <!-- Toast Banner -->
+  @if (toastMessage()) {
+    <div class="pr-toast" [class.pr-toast--error]="toastType() === 'error'">
+      <i class="fa-solid" [class.fa-circle-check]="toastType() === 'success'" [class.fa-triangle-exclamation]="toastType() === 'error'"></i>
+      <span>{{ toastMessage() }}</span>
+    </div>
+  }
+
+  <!-- Error State -->
+  @if (loadError()) {
+    <div class="pr-error-banner">
+      <i class="fa-solid fa-triangle-exclamation"></i>
+      <span>{{ loadError() }}</span>
+      <button type="button" class="pr-btn pr-btn--outline pr-btn--sm" (click)="loadRequirements()">Retry</button>
+    </div>
+  }
+
+  <!-- 6 Dashboard Summary Cards -->
+  <section class="pr-kpi-grid" aria-label="Project requirement metrics">
+    <article class="pr-kpi-card pr-kpi-card--purple" (click)="setStatusFilter('All')">
+      <span class="pr-kpi-icon"><i class="fa-solid fa-clipboard-list"></i></span>
+      <div class="pr-kpi-meta">
+        <span class="pr-kpi-label">Total Requirements</span>
+        <div class="pr-kpi-value-row">
+          <strong>{{ summary().total }}</strong>
+          <span class="pr-kpi-chip">Live</span>
+        </div>
+      </div>
+    </article>
+
+    <article class="pr-kpi-card pr-kpi-card--amber" (click)="setStatusFilter('New')">
+      <span class="pr-kpi-icon"><i class="fa-regular fa-clock"></i></span>
+      <div class="pr-kpi-meta">
+        <span class="pr-kpi-label">New Requests</span>
+        <div class="pr-kpi-value-row">
+          <strong>{{ summary().newRequests }}</strong>
+        </div>
+      </div>
+    </article>
+
+    <article class="pr-kpi-card pr-kpi-card--blue" (click)="setStatusFilter('In Progress')">
+      <span class="pr-kpi-icon"><i class="fa-solid fa-layer-group"></i></span>
+      <div class="pr-kpi-meta">
+        <span class="pr-kpi-label">In Progress</span>
+        <div class="pr-kpi-value-row">
+          <strong>{{ summary().inProgress }}</strong>
+        </div>
+      </div>
+    </article>
+
+    <article class="pr-kpi-card pr-kpi-card--green" (click)="setStatusFilter('Completed')">
+      <span class="pr-kpi-icon"><i class="fa-solid fa-square-check"></i></span>
+      <div class="pr-kpi-meta">
+        <span class="pr-kpi-label">Completed</span>
+        <div class="pr-kpi-value-row">
+          <strong>{{ summary().completed }}</strong>
+        </div>
+      </div>
+    </article>
+
+    <article class="pr-kpi-card pr-kpi-card--violet">
+      <span class="pr-kpi-icon"><i class="fa-solid fa-users"></i></span>
+      <div class="pr-kpi-meta">
+        <span class="pr-kpi-label">Unique Users</span>
+        <div class="pr-kpi-value-row">
+          <strong>{{ summary().uniqueUsers }}</strong>
+        </div>
+      </div>
+    </article>
+
+    <article class="pr-kpi-card pr-kpi-card--pink">
+      <span class="pr-kpi-icon"><i class="fa-solid fa-indian-rupee-sign"></i></span>
+      <div class="pr-kpi-meta">
+        <span class="pr-kpi-label">Total Budget</span>
+        <div class="pr-kpi-value-row">
+          <strong class="pr-kpi-budget">{{ formatCurrency(summary().totalBudget) }}</strong>
+        </div>
+      </div>
+    </article>
+  </section>
+
+  <!-- Main 2-Column Split Workspace -->
+  <div class="pr-workspace">
+    <!-- LEFT: User Project Requirements Table Card -->
+    <section class="pr-card pr-list-card">
+      <div class="pr-card-header">
+        <div class="pr-card-title">
+          <i class="fa-regular fa-clipboard"></i>
+          <h3>User Project Requirements</h3>
+        </div>
+        <div class="pr-card-actions">
+          <button
+            type="button"
+            class="pr-btn pr-btn--outline pr-btn--sm"
+            [class.is-active]="showFiltersPanel()"
+            (click)="showFiltersPanel.set(!showFiltersPanel())"
+          >
+            <i class="fa-solid fa-filter"></i>
+            <span>Filters</span>
+          </button>
+          <button type="button" class="pr-btn pr-btn--primary pr-btn--sm" (click)="exportRequirementsCsv()">
+            <i class="fa-solid fa-download"></i>
+            <span>Export</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Status Filter Tabs -->
+      <div class="pr-status-tabs">
+        <button type="button" [class.active]="statusFilter() === 'All'" (click)="setStatusFilter('All')">
+          All ({{ summary().total }})
+        </button>
+        <button type="button" [class.active]="statusFilter() === 'New'" (click)="setStatusFilter('New')">
+          New ({{ summary().newRequests }})
+        </button>
+        <button type="button" [class.active]="statusFilter() === 'In Progress'" (click)="setStatusFilter('In Progress')">
+          In Progress ({{ summary().inProgress }})
+        </button>
+        <button type="button" [class.active]="statusFilter() === 'Completed'" (click)="setStatusFilter('Completed')">
+          Completed ({{ summary().completed }})
+        </button>
+      </div>
+
+      <!-- Collapsible Extra Filters -->
+      @if (showFiltersPanel()) {
+        <div class="pr-extra-filters">
+          <label>
+            <span>Business Type</span>
+            <select
+              [ngModel]="businessTypeFilter()"
+              (ngModelChange)="businessTypeFilter.set($event); currentPage.set(1)"
+            >
+              @for (bt of businessTypeOptions(); track bt) {
+                <option [value]="bt">{{ bt }}</option>
+              }
+            </select>
+          </label>
+          <button
+            type="button"
+            class="pr-btn pr-btn--ghost pr-btn--sm"
+            (click)="businessTypeFilter.set('All'); setStatusFilter('All'); onSearchChange('table', ''); onSearchChange('global', '')"
+          >
+            Reset Filters
+          </button>
+        </div>
+      }
+
+      <!-- Table Search -->
+      <div class="pr-table-search">
+        <i class="fa-solid fa-magnifying-glass"></i>
+        <input
+          type="search"
+          placeholder="Search requirements..."
+          [ngModel]="tableSearch()"
+          (ngModelChange)="onSearchChange('table', $event)"
+        />
+      </div>
+
+      <!-- Data Table -->
+      <div class="pr-table-wrap">
+        @if (isLoading() && requirements().length === 0) {
+          <div class="pr-empty-state">
+            <i class="fa-solid fa-spinner fa-spin"></i>
+            <p>Loading project requirements...</p>
+          </div>
+        } @else {
+          <table class="pr-table">
+            <thead>
+              <tr>
+                <th class="col-check">
+                  <input
+                    type="checkbox"
+                    [checked]="isAllVisibleSelected()"
+                    (change)="toggleSelectAllVisible()"
+                    aria-label="Select all visible requirements"
+                  />
+                </th>
+                <th>#</th>
+                <th>User / Contact</th>
+                <th>Project Title / Goal</th>
+                <th>Budget</th>
+                <th>Due Date</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (req of paginatedRequirements(); track req.id) {
+                <tr
+                  [class.is-selected]="selectedRequirement()?.id === req.id"
+                  (click)="selectRequirement(req)"
+                >
+                  <td class="col-check" (click)="$event.stopPropagation()">
+                    <input
+                      type="checkbox"
+                      [checked]="selectedRowIds().includes(req.id)"
+                      (change)="toggleSelectRow(req.id, $event)"
+                      [attr.aria-label]="'Select ' + formatRefId(req.id)"
+                    />
+                  </td>
+                  <td class="col-ref">{{ formatRefId(req.id) }}</td>
+                  <td>
+                    <div class="pr-user-cell">
+                      <span class="pr-avatar" [class]="getAvatarColorClass(req.fullName)">
+                        {{ getInitial(req.fullName, req.emailAddress) }}
+                      </span>
+                      <div class="pr-user-info">
+                        <strong>{{ req.fullName }}</strong>
+                        <span>{{ req.emailAddress }}</span>
+                      </div>
+                    </div>
+                  </td>
+                  <td>
+                    <div class="pr-project-cell">
+                      <strong>{{ getProjectTitle(req) }}</strong>
+                      <span class="pr-biz-tag" [class]="getBusinessTagClass(req.businessType)">
+                        {{ req.businessType }}
+                      </span>
+                    </div>
+                  </td>
+                  <td class="col-budget">{{ formatCurrency(req.projectBudget) }}</td>
+                  <td class="col-date">{{ formatShortDate(req.expectedCompletionDate) }}</td>
+                  <td>
+                    <span class="pr-status-pill" [class]="getStatusBadgeClass(req.status)">
+                      {{ normalizeStatus(req.status) }}
+                    </span>
+                  </td>
+                </tr>
+              } @empty {
+                <tr>
+                  <td colspan="7" class="pr-empty-cell">
+                    No project requirements found matching your filters.
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        }
+      </div>
+
+      <!-- Pagination Footer -->
+      <div class="pr-pagination">
+        <span class="pr-page-summary">
+          Showing {{ paginationRange().start }} – {{ paginationRange().end }} of {{ paginationRange().total }} requirements
+        </span>
+        <div class="pr-page-controls">
+          <button
+            type="button"
+            class="pr-page-btn"
+            [disabled]="currentPage() <= 1"
+            (click)="goToPage(currentPage() - 1)"
+            aria-label="Previous page"
+          >
+            <i class="fa-solid fa-chevron-left"></i>
+          </button>
+          @for (p of pageNumbers(); track $index) {
+            @if (p === '...') {
+              <span class="pr-page-dots">...</span>
+            } @else {
+              <button
+                type="button"
+                class="pr-page-btn"
+                [class.active]="currentPage() === p"
+                (click)="goToPage(p)"
+              >
+                {{ p }}
+              </button>
+            }
+          }
+          <button
+            type="button"
+            class="pr-page-btn"
+            [disabled]="currentPage() >= totalPages()"
+            (click)="goToPage(currentPage() + 1)"
+            aria-label="Next page"
+          >
+            <i class="fa-solid fa-chevron-right"></i>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- RIGHT: Requirement Details Panel -->
+    <aside class="pr-card pr-detail-card">
+      @if (selectedRequirement(); as req) {
+        <!-- Header -->
+        <div class="pr-detail-header">
+          <div class="pr-card-title">
+            <i class="fa-regular fa-clipboard"></i>
+            <h3>Requirement Details</h3>
+          </div>
+          <div class="pr-detail-badges">
+            <span class="pr-ref-chip">{{ formatRefId(req.id) }}</span>
+            <span class="pr-status-pill" [class]="getStatusBadgeClass(req.status)">
+              {{ normalizeStatus(req.status) }}
+            </span>
+          </div>
+        </div>
+
+        <!-- Customer Contact Summary -->
+        <div class="pr-contact-strip">
+          <div class="pr-contact-user">
+            <span class="pr-avatar pr-avatar--lg" [class]="getAvatarColorClass(req.fullName)">
+              {{ getInitial(req.fullName, req.emailAddress) }}
+            </span>
+            <div class="pr-contact-name">
+              <strong>{{ req.fullName }}</strong>
+              <span>{{ req.emailAddress }}</span>
+            </div>
+          </div>
+
+          <div class="pr-contact-meta">
+            <span><i class="fa-solid fa-phone"></i> {{ req.phoneNumber || '—' }}</span>
+            <span><i class="fa-solid fa-location-dot"></i> {{ req.contactAddress || 'Address not provided' }}</span>
+          </div>
+        </div>
+
+        <!-- 5 Detail Tabs -->
+        <div class="pr-detail-tabs" role="tablist">
+          <button type="button" [class.active]="activeDetailTab() === 'overview'" (click)="activeDetailTab.set('overview')">
+            Overview
+          </button>
+          <button type="button" [class.active]="activeDetailTab() === 'requirement'" (click)="activeDetailTab.set('requirement')">
+            Requirement
+          </button>
+          <button type="button" [class.active]="activeDetailTab() === 'planning'" (click)="activeDetailTab.set('planning')">
+            Planning
+          </button>
+          <button type="button" [class.active]="activeDetailTab() === 'comments'" (click)="activeDetailTab.set('comments')">
+            Comments ({{ req.comments.length || 0 }})
+          </button>
+          <button type="button" [class.active]="activeDetailTab() === 'activity'" (click)="activeDetailTab.set('activity')">
+            Activity
+          </button>
+        </div>
+
+        <!-- TAB 1: OVERVIEW -->
+        @if (activeDetailTab() === 'overview') {
+          <div class="pr-detail-body">
+            <!-- 2x2 Summary Grid -->
+            <div class="pr-info-grid">
+              <div class="pr-info-tile">
+                <span class="pr-tile-icon"><i class="fa-solid fa-clipboard-check"></i></span>
+                <div>
+                  <small>Project Title</small>
+                  <strong>{{ getProjectTitle(req) }}</strong>
+                </div>
+              </div>
+              <div class="pr-info-tile">
+                <span class="pr-tile-icon"><i class="fa-solid fa-bullseye"></i></span>
+                <div>
+                  <small>Project Goal / Type</small>
+                  <strong>{{ req.businessType }}</strong>
+                </div>
+              </div>
+              <div class="pr-info-tile">
+                <span class="pr-tile-icon"><i class="fa-regular fa-calendar"></i></span>
+                <div>
+                  <small>Expected Completion</small>
+                  <strong>{{ formatShortDate(req.expectedCompletionDate) }}</strong>
+                </div>
+              </div>
+              <div class="pr-info-tile">
+                <span class="pr-tile-icon"><i class="fa-solid fa-indian-rupee-sign"></i></span>
+                <div>
+                  <small>Project Budget</small>
+                  <strong>{{ formatCurrency(req.projectBudget) }}</strong>
+                </div>
+              </div>
+            </div>
+
+            <!-- Domains Quick Row -->
+            @if (req.primaryDomain || req.alternativeDomains.length) {
+              <div class="pr-domains-inline">
+                @if (req.primaryDomain) {
+                  <span class="pr-domain-chip pr-domain-chip--primary">
+                    <i class="fa-solid fa-globe"></i> {{ req.primaryDomain }}
+                  </span>
+                }
+                @for (alt of req.alternativeDomains; track alt.id) {
+                  <span class="pr-domain-chip">
+                    <i class="fa-solid fa-link"></i> {{ alt.domainName }}
+                  </span>
+                }
+              </div>
+            }
+
+            <!-- Project Requirement / Description -->
+            <div class="pr-section-block">
+              <h4><i class="fa-regular fa-file-lines"></i> Project Requirement / Description</h4>
+              <div class="pr-description-box">
+                <p>{{ req.projectDescription }}</p>
+              </div>
+            </div>
+
+            <!-- Submission Timeline -->
+            <div class="pr-section-block">
+              <h4><i class="fa-regular fa-clock"></i> Submission Timeline</h4>
+              <div class="pr-timeline">
+                <div class="pr-tl-step" [class.is-done]="getTimelineStage(req.status) >= 0">
+                  <span class="pr-tl-dot"><i class="fa-solid fa-check"></i></span>
+                  <strong>Submitted</strong>
+                  <small>{{ formatShortDate(req.createdAt) }}</small>
+                </div>
+                <div class="pr-tl-line" [class.is-done]="getTimelineStage(req.status) >= 1"></div>
+
+                <div
+                  class="pr-tl-step"
+                  [class.is-done]="getTimelineStage(req.status) > 1"
+                  [class.is-active]="getTimelineStage(req.status) === 1"
+                >
+                  <span class="pr-tl-dot">
+                    @if (getTimelineStage(req.status) > 1) {
+                      <i class="fa-solid fa-check"></i>
+                    }
+                  </span>
+                  <strong>Under Review</strong>
+                  <small>{{ getTimelineStage(req.status) >= 1 ? formatShortDate(req.updatedAt || req.createdAt) : '—' }}</small>
+                </div>
+                <div class="pr-tl-line" [class.is-done]="getTimelineStage(req.status) >= 2"></div>
+
+                <div
+                  class="pr-tl-step"
+                  [class.is-done]="getTimelineStage(req.status) > 2"
+                  [class.is-active]="getTimelineStage(req.status) === 2"
+                >
+                  <span class="pr-tl-dot">
+                    @if (getTimelineStage(req.status) > 2) {
+                      <i class="fa-solid fa-check"></i>
+                    }
+                  </span>
+                  <strong>In Progress</strong>
+                  <small>{{ getTimelineStage(req.status) >= 2 ? formatShortDate(req.updatedAt || req.createdAt) : '—' }}</small>
+                </div>
+                <div class="pr-tl-line" [class.is-done]="getTimelineStage(req.status) >= 3"></div>
+
+                <div
+                  class="pr-tl-step"
+                  [class.is-done]="getTimelineStage(req.status) >= 3"
+                >
+                  <span class="pr-tl-dot">
+                    @if (getTimelineStage(req.status) >= 3) {
+                      <i class="fa-solid fa-check"></i>
+                    }
+                  </span>
+                  <strong>Completed</strong>
+                  <small>{{ getTimelineStage(req.status) >= 3 ? formatShortDate(req.updatedAt || req.createdAt) : '—' }}</small>
+                </div>
+              </div>
+            </div>
+          </div>
+        }
+
+        <!-- TAB 2: REQUIREMENT -->
+        @if (activeDetailTab() === 'requirement') {
+          <div class="pr-detail-body">
+            <div class="pr-section-block">
+              <h4><i class="fa-solid fa-globe"></i> Requested Domains</h4>
+              <div class="pr-domains-inline">
+                <span class="pr-domain-chip pr-domain-chip--primary">
+                  <i class="fa-solid fa-star"></i> Primary: {{ req.primaryDomain || 'Not specified' }}
+                </span>
+                @for (alt of req.alternativeDomains; track alt.id) {
+                  <span class="pr-domain-chip">
+                    <i class="fa-solid fa-link"></i> {{ alt.domainName }}
+                  </span>
+                }
+              </div>
+            </div>
+
+            <div class="pr-section-block">
+              <h4><i class="fa-regular fa-file-lines"></i> Complete Requirement Specification</h4>
+              <div class="pr-description-box pr-description-box--tall">
+                <p>{{ req.projectDescription }}</p>
+              </div>
+            </div>
+          </div>
+        }
+
+        <!-- TAB 3: PLANNING -->
+        @if (activeDetailTab() === 'planning') {
+          <div class="pr-detail-body">
+            <div class="pr-info-grid">
+              <div class="pr-info-tile">
+                <span class="pr-tile-icon"><i class="fa-solid fa-user-tie"></i></span>
+                <div>
+                  <small>Assigned Project Owner</small>
+                  <strong>{{ req.assignedTo || 'Unassigned' }}</strong>
+                </div>
+              </div>
+              <div class="pr-info-tile">
+                <span class="pr-tile-icon"><i class="fa-solid fa-flag"></i></span>
+                <div>
+                  <small>Current Status</small>
+                  <strong>{{ normalizeStatus(req.status) }}</strong>
+                </div>
+              </div>
+              <div class="pr-info-tile">
+                <span class="pr-tile-icon"><i class="fa-solid fa-indian-rupee-sign"></i></span>
+                <div>
+                  <small>Estimated Budget</small>
+                  <strong>{{ formatCurrency(req.projectBudget) }}</strong>
+                </div>
+              </div>
+              <div class="pr-info-tile">
+                <span class="pr-tile-icon"><i class="fa-regular fa-calendar-check"></i></span>
+                <div>
+                  <small>Expected Completion</small>
+                  <strong>{{ formatShortDate(req.expectedCompletionDate) }}</strong>
+                </div>
+              </div>
+              <div class="pr-info-tile">
+                <span class="pr-tile-icon"><i class="fa-regular fa-clock"></i></span>
+                <div>
+                  <small>Submitted On</small>
+                  <strong>{{ formatDateTime(req.createdAt) }}</strong>
+                </div>
+              </div>
+              <div class="pr-info-tile">
+                <span class="pr-tile-icon"><i class="fa-solid fa-clock-rotate-left"></i></span>
+                <div>
+                  <small>Last Updated</small>
+                  <strong>{{ req.updatedAt ? formatDateTime(req.updatedAt) : '—' }}</strong>
+                </div>
+              </div>
+            </div>
+          </div>
+        }
+
+        <!-- TAB 4: COMMENTS -->
+        @if (activeDetailTab() === 'comments') {
+          <div class="pr-detail-body">
+            <div class="pr-comment-composer">
+              <textarea
+                rows="3"
+                placeholder="Add an internal admin note or project update..."
+                [ngModel]="newCommentText()"
+                (ngModelChange)="newCommentText.set($event)"
+              ></textarea>
+              <div class="pr-comment-composer-foot">
+                <button
+                  type="button"
+                  class="pr-btn pr-btn--primary pr-btn--sm"
+                  [disabled]="isUpdating() || !newCommentText().trim()"
+                  (click)="submitComment()"
+                >
+                  <i class="fa-regular fa-paper-plane"></i>
+                  <span>Add Comment</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="pr-comments-list">
+              @for (c of req.comments; track c.id) {
+                <article class="pr-comment-item">
+                  <div class="pr-comment-head">
+                    <span class="pr-avatar pr-avatar--sm" [class]="getAvatarColorClass(c.authorName)">
+                      {{ getInitial(c.authorName, c.authorEmail) }}
+                    </span>
+                    <div>
+                      <strong>{{ c.authorName }}</strong>
+                      <small>{{ formatDateTime(c.createdAt) }}</small>
+                    </div>
+                  </div>
+                  <p>{{ c.commentText }}</p>
+                </article>
+              } @empty {
+                <div class="pr-empty-sub">
+                  <i class="fa-regular fa-comments"></i>
+                  <p>No comments yet. Add a note above to collaborate with your team.</p>
+                </div>
+              }
+            </div>
+          </div>
+        }
+
+        <!-- TAB 5: ACTIVITY -->
+        @if (activeDetailTab() === 'activity') {
+          <div class="pr-detail-body">
+            <div class="pr-activity-list">
+              @for (act of selectedActivityLog(); track $index) {
+                <div class="pr-activity-item">
+                  <span class="pr-act-icon" [class]="'pr-act-icon--' + act.color">
+                    <i class="fa-solid" [class]="act.icon"></i>
+                  </span>
+                  <div class="pr-act-body">
+                    <div class="pr-act-top">
+                      <strong>{{ act.title }}</strong>
+                      <small>{{ formatDateTime(act.timestamp) }}</small>
+                    </div>
+                    <p>{{ act.detail }}</p>
+                  </div>
+                </div>
+              }
+            </div>
+          </div>
+        }
+
+        <!-- Bottom Admin Action Bar -->
+        <div class="pr-detail-footer">
+          <button
+            type="button"
+            class="pr-btn pr-btn--outline"
+            [disabled]="isUpdating()"
+            (click)="openAssignModal()"
+          >
+            <i class="fa-solid fa-user-plus"></i>
+            <span>{{ req.assignedTo ? 'Reassign' : 'Assign Project' }}</span>
+          </button>
+
+          <div class="pr-status-dropdown-wrap" (click)="$event.stopPropagation()">
+            <button
+              type="button"
+              class="pr-btn pr-btn--outline"
+              [disabled]="isUpdating()"
+              (click)="toggleStatusMenu($event)"
+            >
+              <i class="fa-solid fa-arrows-rotate"></i>
+              <span>Change Status</span>
+              <i class="fa-solid fa-chevron-down"></i>
+            </button>
+
+            @if (showStatusDropdown()) {
+              <div class="pr-status-menu">
+                @for (st of statusOptions; track st) {
+                  <button
+                    type="button"
+                    class="pr-status-menu-item"
+                    [class.active]="normalizeStatus(req.status) === st"
+                    (click)="changeStatus(st)"
+                  >
+                    <span class="pr-status-dot" [class]="getStatusBadgeClass(st)"></span>
+                    <span>{{ st }}</span>
+                  </button>
+                }
+              </div>
+            }
+          </div>
+
+          <button
+            type="button"
+            class="pr-btn pr-btn--primary"
+            (click)="showFullModal.set(true)"
+          >
+            <span>View Full Requirement</span>
+            <i class="fa-solid fa-arrow-up-right-from-square"></i>
+          </button>
+        </div>
+      } @else {
+        <div class="pr-empty-state">
+          <i class="fa-regular fa-folder-open"></i>
+          <h4>Select a Requirement</h4>
+          <p>Click any user project requirement from the table to inspect full details and take action.</p>
+        </div>
+      }
+    </aside>
+  </div>
+</div>
+
+<!-- Assign Project Modal -->
+@if (showAssignModal() && selectedRequirement(); as req) {
+  <div class="pr-modal-backdrop" (click)="showAssignModal.set(false)">
+    <div class="pr-modal-card pr-modal-card--sm" (click)="$event.stopPropagation()">
+      <div class="pr-modal-head">
+        <h3><i class="fa-solid fa-user-plus"></i> Assign Project ({{ formatRefId(req.id) }})</h3>
+        <button type="button" class="pr-modal-close" (click)="showAssignModal.set(false)">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+      <div class="pr-modal-body">
+        <label class="pr-modal-label">Assignee Name / Team</label>
+        <input
+          type="text"
+          class="pr-modal-input"
+          placeholder="e.g. Maniraj, Frontend Team, UI/UX Lead..."
+          [ngModel]="assignInput()"
+          (ngModelChange)="assignInput.set($event)"
+        />
+
+        @if (adminUsers.length > 0) {
+          <div class="pr-quick-assignees">
+            <small>Quick select admin:</small>
+            <div class="pr-assignee-chips">
+              @for (adm of adminUsers; track adm.email || $index) {
+                <button
+                  type="button"
+                  class="pr-assignee-chip"
+                  (click)="assignInput.set(adm.displayName || adm.email || '')"
+                >
+                  {{ adm.displayName || adm.email }}
+                </button>
+              }
+            </div>
+          </div>
+        }
+      </div>
+      <div class="pr-modal-foot">
+        <button type="button" class="pr-btn pr-btn--outline" (click)="showAssignModal.set(false)">Cancel</button>
+        <button type="button" class="pr-btn pr-btn--primary" [disabled]="isUpdating()" (click)="saveAssignment()">
+          Save Assignment
+        </button>
+      </div>
+    </div>
+  </div>
+}
+
+<!-- View Full Requirement Modal -->
+@if (showFullModal() && selectedRequirement(); as req) {
+  <div class="pr-modal-backdrop" (click)="showFullModal.set(false)">
+    <div class="pr-modal-card pr-modal-card--lg" (click)="$event.stopPropagation()">
+      <div class="pr-modal-head">
+        <div class="pr-modal-title-wrap">
+          <span class="pr-ref-chip">{{ formatRefId(req.id) }}</span>
+          <h3>{{ getProjectTitle(req) }}</h3>
+          <span class="pr-status-pill" [class]="getStatusBadgeClass(req.status)">
+            {{ normalizeStatus(req.status) }}
+          </span>
+        </div>
+        <button type="button" class="pr-modal-close" (click)="showFullModal.set(false)">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <div class="pr-modal-body pr-full-modal-body">
+        <div class="pr-full-grid">
+          <div class="pr-full-section">
+            <h4>Customer Information</h4>
+            <p><strong>Full Name:</strong> {{ req.fullName }}</p>
+            <p><strong>Email:</strong> {{ req.emailAddress }}</p>
+            <p><strong>Phone:</strong> {{ req.phoneNumber }}</p>
+            <p><strong>Address:</strong> {{ req.contactAddress || '—' }}</p>
+          </div>
+          <div class="pr-full-section">
+            <h4>Project &amp; Planning</h4>
+            <p><strong>Business Type:</strong> {{ req.businessType }}</p>
+            <p><strong>Budget:</strong> {{ formatCurrency(req.projectBudget) }}</p>
+            <p><strong>Expected Completion:</strong> {{ formatShortDate(req.expectedCompletionDate) }}</p>
+            <p><strong>Assigned To:</strong> {{ req.assignedTo || 'Unassigned' }}</p>
+            <p><strong>Submitted:</strong> {{ formatDateTime(req.createdAt) }}</p>
+          </div>
+        </div>
+
+        <div class="pr-full-section">
+          <h4>Domains</h4>
+          <div class="pr-domains-inline">
+            <span class="pr-domain-chip pr-domain-chip--primary">
+              <i class="fa-solid fa-globe"></i> Primary: {{ req.primaryDomain || 'Not specified' }}
+            </span>
+            @for (alt of req.alternativeDomains; track alt.id) {
+              <span class="pr-domain-chip">
+                <i class="fa-solid fa-link"></i> {{ alt.domainName }}
+              </span>
+            }
+          </div>
+        </div>
+
+        <div class="pr-full-section">
+          <h4>Complete Requirement Description</h4>
+          <div class="pr-description-box pr-description-box--tall">
+            <p>{{ req.projectDescription }}</p>
+          </div>
+        </div>
+
+        @if (req.comments.length > 0) {
+          <div class="pr-full-section">
+            <h4>Admin Comments ({{ req.comments.length }})</h4>
+            <div class="pr-comments-list">
+              @for (c of req.comments; track c.id) {
+                <article class="pr-comment-item">
+                  <div class="pr-comment-head">
+                    <strong>{{ c.authorName }}</strong>
+                    <small>{{ formatDateTime(c.createdAt) }}</small>
+                  </div>
+                  <p>{{ c.commentText }}</p>
+                </article>
+              }
+            </div>
+          </div>
+        }
+      </div>
+
+      <div class="pr-modal-foot">
+        <button type="button" class="pr-btn pr-btn--outline" (click)="showFullModal.set(false); activeDetailTab.set('comments')">
+          <i class="fa-regular fa-comment"></i> Add Comment
+        </button>
+        <button type="button" class="pr-btn pr-btn--primary" (click)="showFullModal.set(false)">Close</button>
+      </div>
+    </div>
+  </div>
+}

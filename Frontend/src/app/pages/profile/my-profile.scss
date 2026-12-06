@@ -648,8 +648,11 @@
     border: none;
     background: #ffffff;
     padding: 0.9rem 1rem;
+    font-family: inherit;
     font-size: 0.88rem;
-    line-height: 1.6;
+    line-height: 1.65;
+    white-space: pre-wrap;
+    tab-size: 4;
     color: #1e1b4b;
     outline: none;
     resize: vertical;

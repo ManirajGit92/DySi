@@ -1,9 +1,9 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-using DynamicWebsite.Api.Data;
-using DynamicWebsite.Api.Models;
+using Dysi.Api.Data;
+using Dysi.Api.Models;
 
-namespace DynamicWebsite.Api.Controllers;
+namespace Dysi.Api.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
