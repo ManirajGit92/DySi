@@ -34,6 +34,7 @@ var app = builder.Build();
 app.UseSwagger();
 app.UseSwaggerUI();
 app.UseHttpsRedirection();
+app.UseRouting();
 app.UseCors("AngularPolicy");
 app.UseAuthorization();
 app.MapControllers();
