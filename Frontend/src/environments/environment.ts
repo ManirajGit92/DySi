@@ -1,4 +1,5 @@
 export const environment = {
+  production: false,
   apiBaseUrl: 'http://localhost:5292/api',
   firebaseConfig: {
     apiKey: 'AIzaSyBWaYlUpX5ro-5JFu7WeCdPDru6wMelszM',
