@@ -1,8 +1,16 @@
+using System.ComponentModel.DataAnnotations;
+using System.Text.Json.Serialization;
+
 namespace Dysi.Api.Models;
-// test git
+
 public class Website
 {
     public int Id { get; set; }
+
+    public int? OwnerUserId { get; set; }
+
+    [MaxLength(128)]
+    public string? OwnerFirebaseUid { get; set; }
 
     public string BusinessName { get; set; } = "";
 
@@ -14,8 +22,33 @@ public class Website
 
     public string DomainName { get; set; } = "";
 
+    [MaxLength(30)]
+    public string SiteType { get; set; } = "subdomain";
+
+    [MaxLength(100)]
+    public string? Subdomain { get; set; }
+
+    [MaxLength(100)]
+    public string? NormalizedSubdomain { get; set; }
+
+    [MaxLength(255)]
+    public string? NormalizedDomain { get; set; }
+
+    [MaxLength(30)]
+    public string Status { get; set; } = "active";
+
+    [MaxLength(30)]
+    public string DomainStatus { get; set; } = "ACTIVE";
+
     public bool IsPublished { get; set; }
 
-    public DateTime CreatedAt { get; set; }
-        = DateTime.UtcNow;
-} 
+    [MaxLength(128)]
+    public string? FirebaseDocId { get; set; }
+
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+
+    public DateTime? UpdatedAt { get; set; }
+
+    [JsonIgnore]
+    public AppUser? OwnerUser { get; set; }
+}

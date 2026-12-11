@@ -1,9 +1,10 @@
-
-using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
 using Dysi.Api.Data;
 using Dysi.Api.DTOs;
 using Dysi.Api.Models;
+using Dysi.Api.Services;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 
 namespace Dysi.Api.Controllers;
 
@@ -12,30 +13,38 @@ namespace Dysi.Api.Controllers;
 public class WebsiteProjectRequestsController : ControllerBase
 {
     private readonly AppDbContext _context;
+    private readonly ICurrentUserService _currentUser;
 
     public WebsiteProjectRequestsController(
-        AppDbContext context)
+        AppDbContext context,
+        ICurrentUserService currentUser)
     {
         _context = context;
+        _currentUser = currentUser;
     }
 
     // POST: api/WebsiteProjectRequests
     [HttpPost]
+    [Authorize(Policy = "NotRestricted")]
     public async Task<IActionResult> Create(
-        [FromBody] CreateWebsiteProjectRequestDto dto)
+        [FromBody] CreateWebsiteProjectRequestDto dto,
+        CancellationToken ct)
     {
+        var user = await _currentUser.GetOrCreateCurrentUserAsync(ct);
+
         var project = new WebsiteProjectRequest
         {
-            FullName = dto.FullName,
-            EmailAddress = dto.EmailAddress,
-            PhoneNumber = dto.PhoneNumber,
-            ContactAddress = dto.ContactAddress,
-            BusinessType = dto.BusinessType,
-            PrimaryDomain = dto.PrimaryDomain,
+            OwnerUserId = user.Id,
+            OwnerFirebaseUid = user.FirebaseUid,
+            FullName = dto.FullName.Trim(),
+            EmailAddress = dto.EmailAddress.Trim(),
+            PhoneNumber = dto.PhoneNumber.Trim(),
+            ContactAddress = dto.ContactAddress?.Trim(),
+            BusinessType = dto.BusinessType.Trim(),
+            PrimaryDomain = dto.PrimaryDomain?.Trim(),
             ExpectedCompletionDate = dto.ExpectedCompletionDate,
             ProjectBudget = dto.ProjectBudget,
-            ProjectDescription = dto.ProjectDescription,
-
+            ProjectDescription = dto.ProjectDescription.Trim(),
             AlternativeDomains = dto.AlternativeDomains
                 .Where(x => !string.IsNullOrWhiteSpace(x))
                 .Select(x => new WebsiteProjectAlternativeDomain
@@ -46,8 +55,7 @@ public class WebsiteProjectRequestsController : ControllerBase
         };
 
         _context.WebsiteProjectRequests.Add(project);
-
-        await _context.SaveChangesAsync();
+        await _context.SaveChangesAsync(ct);
 
         return CreatedAtAction(
             nameof(GetById),
@@ -60,21 +68,45 @@ public class WebsiteProjectRequestsController : ControllerBase
             });
     }
 
-    // GET: api/WebsiteProjectRequests/1
-    [HttpGet("{id:int}")]
-    public async Task<IActionResult> GetById(int id)
+    // GET: api/WebsiteProjectRequests/my
+    [HttpGet("my")]
+    [Authorize(Policy = "NotRestricted")]
+    public async Task<IActionResult> GetMine(CancellationToken ct)
     {
-        var project = await _context.WebsiteProjectRequests
+        var uid = _currentUser.FirebaseUid;
+        var email = _currentUser.Email;
+
+        var projects = await _context.WebsiteProjectRequests
+            .AsNoTracking()
             .Include(x => x.AlternativeDomains)
             .Include(x => x.Comments.OrderByDescending(c => c.CreatedAt))
-            .FirstOrDefaultAsync(x => x.Id == id);
+            .Where(x => x.OwnerFirebaseUid == uid || (x.OwnerFirebaseUid == null && email != null && x.EmailAddress.ToLower() == email))
+            .OrderByDescending(x => x.CreatedAt)
+            .ToListAsync(ct);
+
+        return Ok(projects);
+    }
+
+    // GET: api/WebsiteProjectRequests/1
+    [HttpGet("{id:int}")]
+    [Authorize(Policy = "NotRestricted")]
+    public async Task<IActionResult> GetById(int id, CancellationToken ct)
+    {
+        var project = await _context.WebsiteProjectRequests
+            .AsNoTracking()
+            .Include(x => x.AlternativeDomains)
+            .Include(x => x.Comments.OrderByDescending(c => c.CreatedAt))
+            .FirstOrDefaultAsync(x => x.Id == id, ct);
 
         if (project == null)
         {
-            return NotFound(new
-            {
-                message = "Project requirement not found."
-            });
+            return NotFound(new { message = "Project requirement not found." });
+        }
+
+        if (!_currentUser.IsSuperAdmin &&
+            !string.Equals(project.OwnerFirebaseUid, _currentUser.FirebaseUid, StringComparison.Ordinal))
+        {
+            return Forbid();
         }
 
         return Ok(project);
@@ -82,22 +114,26 @@ public class WebsiteProjectRequestsController : ControllerBase
 
     // GET: api/WebsiteProjectRequests
     [HttpGet]
-    public async Task<IActionResult> GetAll()
+    [Authorize(Policy = "SuperAdmin")]
+    public async Task<IActionResult> GetAll(CancellationToken ct)
     {
         var projects = await _context.WebsiteProjectRequests
+            .AsNoTracking()
             .Include(x => x.AlternativeDomains)
             .Include(x => x.Comments.OrderByDescending(c => c.CreatedAt))
             .OrderByDescending(x => x.CreatedAt)
-            .ToListAsync();
+            .ToListAsync(ct);
 
         return Ok(projects);
     }
 
     // PATCH: api/WebsiteProjectRequests/1/status
     [HttpPatch("{id:int}/status")]
+    [Authorize(Policy = "SuperAdmin")]
     public async Task<IActionResult> UpdateStatus(
         int id,
-        [FromBody] UpdateProjectStatusDto dto)
+        [FromBody] UpdateProjectStatusDto dto,
+        CancellationToken ct)
     {
         var allowedStatuses = new[] { "New", "Under Review", "In Progress", "Completed" };
         if (!allowedStatuses.Contains(dto.Status))
@@ -108,7 +144,7 @@ public class WebsiteProjectRequestsController : ControllerBase
             });
         }
 
-        var project = await _context.WebsiteProjectRequests.FindAsync(id);
+        var project = await _context.WebsiteProjectRequests.FindAsync(new object[] { id }, ct);
         if (project == null)
         {
             return NotFound(new { message = "Project requirement not found." });
@@ -117,7 +153,7 @@ public class WebsiteProjectRequestsController : ControllerBase
         project.Status = dto.Status;
         project.UpdatedAt = DateTime.UtcNow;
 
-        await _context.SaveChangesAsync();
+        await _context.SaveChangesAsync(ct);
 
         return Ok(new
         {
@@ -130,11 +166,13 @@ public class WebsiteProjectRequestsController : ControllerBase
 
     // PATCH: api/WebsiteProjectRequests/1/assign
     [HttpPatch("{id:int}/assign")]
+    [Authorize(Policy = "SuperAdmin")]
     public async Task<IActionResult> AssignProject(
         int id,
-        [FromBody] AssignProjectDto dto)
+        [FromBody] AssignProjectDto dto,
+        CancellationToken ct)
     {
-        var project = await _context.WebsiteProjectRequests.FindAsync(id);
+        var project = await _context.WebsiteProjectRequests.FindAsync(new object[] { id }, ct);
         if (project == null)
         {
             return NotFound(new { message = "Project requirement not found." });
@@ -145,7 +183,7 @@ public class WebsiteProjectRequestsController : ControllerBase
             : dto.AssignedTo.Trim();
         project.UpdatedAt = DateTime.UtcNow;
 
-        await _context.SaveChangesAsync();
+        await _context.SaveChangesAsync(ct);
 
         return Ok(new
         {
@@ -158,11 +196,13 @@ public class WebsiteProjectRequestsController : ControllerBase
 
     // POST: api/WebsiteProjectRequests/1/comments
     [HttpPost("{id:int}/comments")]
+    [Authorize(Policy = "SuperAdmin")]
     public async Task<IActionResult> AddComment(
         int id,
-        [FromBody] AddProjectCommentDto dto)
+        [FromBody] AddProjectCommentDto dto,
+        CancellationToken ct)
     {
-        var project = await _context.WebsiteProjectRequests.FindAsync(id);
+        var project = await _context.WebsiteProjectRequests.FindAsync(new object[] { id }, ct);
         if (project == null)
         {
             return NotFound(new { message = "Project requirement not found." });
@@ -171,8 +211,8 @@ public class WebsiteProjectRequestsController : ControllerBase
         var comment = new WebsiteProjectComment
         {
             ProjectRequestId = id,
-            AuthorName = dto.AuthorName.Trim(),
-            AuthorEmail = dto.AuthorEmail?.Trim(),
+            AuthorName = string.IsNullOrWhiteSpace(dto.AuthorName) ? (_currentUser.DisplayName ?? "Admin") : dto.AuthorName.Trim(),
+            AuthorEmail = _currentUser.Email ?? dto.AuthorEmail?.Trim(),
             CommentText = dto.CommentText.Trim(),
             CreatedAt = DateTime.UtcNow
         };
@@ -180,8 +220,28 @@ public class WebsiteProjectRequestsController : ControllerBase
         _context.WebsiteProjectComments.Add(comment);
         project.UpdatedAt = DateTime.UtcNow;
 
-        await _context.SaveChangesAsync();
+        await _context.SaveChangesAsync(ct);
 
         return Ok(comment);
+    }
+
+    // DELETE: api/WebsiteProjectRequests/1
+    [HttpDelete("{id:int}")]
+    [Authorize(Policy = "NotRestricted")]
+    public async Task<IActionResult> Delete(int id, CancellationToken ct)
+    {
+        var project = await _context.WebsiteProjectRequests.FindAsync(new object[] { id }, ct);
+        if (project == null)
+            return NotFound(new { message = "Project requirement not found." });
+
+        if (!_currentUser.IsSuperAdmin &&
+            !string.Equals(project.OwnerFirebaseUid, _currentUser.FirebaseUid, StringComparison.Ordinal))
+        {
+            return Forbid();
+        }
+
+        _context.WebsiteProjectRequests.Remove(project);
+        await _context.SaveChangesAsync(ct);
+        return NoContent();
     }
 }

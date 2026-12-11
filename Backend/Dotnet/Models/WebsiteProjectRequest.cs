@@ -1,11 +1,20 @@
 
 using System.ComponentModel.DataAnnotations;
+using System.Text.Json.Serialization;
 
 namespace Dysi.Api.Models;
 
 public class WebsiteProjectRequest
 {
     public int Id { get; set; }
+
+    public int? OwnerUserId { get; set; }
+
+    [MaxLength(128)]
+    public string? OwnerFirebaseUid { get; set; }
+
+    [MaxLength(200)]
+    public string? Title { get; set; }
 
     [Required, MaxLength(150)]
     public string FullName { get; set; } = string.Empty;
@@ -36,9 +45,15 @@ public class WebsiteProjectRequest
     [MaxLength(150)]
     public string? AssignedTo { get; set; }
 
+    [MaxLength(128)]
+    public string? FirebaseDocId { get; set; }
+
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
     public DateTime? UpdatedAt { get; set; }
+
+    [JsonIgnore]
+    public AppUser? OwnerUser { get; set; }
 
     public ICollection<WebsiteProjectAlternativeDomain>
         AlternativeDomains { get; set; }
