@@ -2,6 +2,19 @@ import { Routes } from '@angular/router';
 import { superAdminGuard } from './core/guards/super-admin.guard';
 
 export const routes: Routes = [
+  // 1. Root redirects to existing official DySi website
+  {
+    path: '',
+    pathMatch: 'full',
+    redirectTo: 'official',
+  },
+  // 2. Official DySi website (preserved unchanged)
+  {
+    path: 'official',
+    loadComponent: () =>
+      import('./pages/official-site/official-site').then((m) => m.OfficialSiteComponent),
+  },
+  // 3. Static system routes (must precede dynamic :slug routes)
   {
     path: 'auth/google/callback',
     loadComponent: () =>
@@ -42,5 +55,35 @@ export const routes: Routes = [
   {
     path: 'gym',
     loadChildren: () => import('./gym/gym.routes').then((m) => m.GYM_ROUTES),
+  },
+  {
+    path: '404',
+    loadComponent: () => import('./pages/not-found/not-found').then((m) => m.NotFoundComponent),
+  },
+  // 4. Dynamic multi-tenant customer website routes (supports unlimited slugs)
+  {
+    path: ':slug/admin',
+    loadComponent: () =>
+      import('./pages/customer-admin/customer-admin').then((m) => m.CustomerAdminComponent),
+  },
+  {
+    path: ':slug/admin/:section',
+    loadComponent: () =>
+      import('./pages/customer-admin/customer-admin').then((m) => m.CustomerAdminComponent),
+  },
+  {
+    path: ':slug/:page',
+    loadComponent: () =>
+      import('./pages/customer-website/customer-website').then((m) => m.CustomerWebsiteComponent),
+  },
+  {
+    path: ':slug',
+    loadComponent: () =>
+      import('./pages/customer-website/customer-website').then((m) => m.CustomerWebsiteComponent),
+  },
+  // 5. Fallback 404 (never redirects unknown URLs to /official)
+  {
+    path: '**',
+    loadComponent: () => import('./pages/not-found/not-found').then((m) => m.NotFoundComponent),
   },
 ];

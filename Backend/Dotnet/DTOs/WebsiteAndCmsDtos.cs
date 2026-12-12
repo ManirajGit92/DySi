@@ -4,6 +4,8 @@ namespace Dysi.Api.DTOs;
 
 public class UpsertWebsiteDto
 {
+    public int? ProjectRequestId { get; set; }
+
     [Required, MaxLength(200)]
     public string BusinessName { get; set; } = string.Empty;
 
@@ -19,6 +21,9 @@ public class UpsertWebsiteDto
     [MaxLength(255)]
     public string DomainName { get; set; } = string.Empty;
 
+    [MaxLength(100)]
+    public string? WebsiteSlug { get; set; }
+
     [MaxLength(30)]
     public string SiteType { get; set; } = "subdomain";
 
@@ -26,11 +31,36 @@ public class UpsertWebsiteDto
     public string? Subdomain { get; set; }
 
     [MaxLength(30)]
-    public string Status { get; set; } = "active";
+    public string Status { get; set; } = "In Progress";
 
     [MaxLength(30)]
     public string DomainStatus { get; set; } = "ACTIVE";
 
+    public bool IsPublished { get; set; }
+}
+
+public class UpdateWebsitePublishDto
+{
+    public bool IsPublished { get; set; }
+}
+
+public class UpdateWebsiteSlugDto
+{
+    [Required, MaxLength(100)]
+    public string WebsiteSlug { get; set; } = string.Empty;
+}
+
+public class PublicWebsiteSummaryDto
+{
+    public int WebsiteId { get; set; }
+    public int? ProjectRequestId { get; set; }
+    public string BusinessName { get; set; } = string.Empty;
+    public string BusinessType { get; set; } = string.Empty;
+    public string WebsiteSlug { get; set; } = string.Empty;
+    public string PrimaryDomain { get; set; } = string.Empty;
+    public string TemplateName { get; set; } = string.Empty;
+    public string PrimaryColor { get; set; } = "#007bff";
+    public string Status { get; set; } = string.Empty;
     public bool IsPublished { get; set; }
 }
 

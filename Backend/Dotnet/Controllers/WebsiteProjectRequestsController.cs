@@ -14,13 +14,16 @@ public class WebsiteProjectRequestsController : ControllerBase
 {
     private readonly AppDbContext _context;
     private readonly ICurrentUserService _currentUser;
+    private readonly IWebsiteSlugService _slugService;
 
     public WebsiteProjectRequestsController(
         AppDbContext context,
-        ICurrentUserService currentUser)
+        ICurrentUserService currentUser,
+        IWebsiteSlugService slugService)
     {
         _context = context;
         _currentUser = currentUser;
+        _slugService = slugService;
     }
 
     // POST: api/WebsiteProjectRequests
@@ -138,12 +141,15 @@ public class WebsiteProjectRequestsController : ControllerBase
         [FromBody] UpdateProjectStatusDto dto,
         CancellationToken ct)
     {
-        var allowedStatuses = new[] { "New", "Under Review", "In Progress", "Completed" };
+        var allowedStatuses = new[]
+        {
+            "New", "Draft", "Pending", "Under Review", "In Progress", "Completed", "Rejected", "Cancelled"
+        };
         if (!allowedStatuses.Contains(dto.Status))
         {
             return BadRequest(new
             {
-                message = "Invalid status. Allowed values: New, Under Review, In Progress, Completed."
+                message = "Invalid status. Allowed values: New, Draft, Pending, Under Review, In Progress, Completed, Rejected, Cancelled."
             });
         }
 
@@ -156,6 +162,49 @@ public class WebsiteProjectRequestsController : ControllerBase
         project.Status = dto.Status;
         project.UpdatedAt = DateTime.UtcNow;
 
+        // Sync or provision linked Website record when status becomes In Progress / Completed
+        var linkedWebsite = await _context.Websites.FirstOrDefaultAsync(w => w.ProjectRequestId == project.Id, ct);
+        var isPermitted = _slugService.IsStatusPubliclyPermitted(dto.Status);
+
+        if (isPermitted)
+        {
+            if (linkedWebsite == null)
+            {
+                var baseSlug = _slugService.DeriveSlugFromDomainOrName(project.PrimaryDomain, project.FullName);
+                var uniqueSlug = await _slugService.EnsureUniqueSlugAsync(baseSlug, null, ct);
+                linkedWebsite = new Website
+                {
+                    ProjectRequestId = project.Id,
+                    OwnerUserId = project.OwnerUserId,
+                    OwnerFirebaseUid = project.OwnerFirebaseUid,
+                    BusinessName = !string.IsNullOrWhiteSpace(project.Title) ? project.Title : project.FullName,
+                    BusinessType = project.BusinessType,
+                    DomainName = project.PrimaryDomain ?? string.Empty,
+                    WebsiteSlug = uniqueSlug,
+                    Subdomain = uniqueSlug,
+                    NormalizedSubdomain = uniqueSlug,
+                    SiteType = "subdomain",
+                    Status = dto.Status,
+                    DomainStatus = "ACTIVE",
+                    IsPublished = true,
+                    CreatedAt = DateTime.UtcNow,
+                    UpdatedAt = DateTime.UtcNow
+                };
+                _context.Websites.Add(linkedWebsite);
+            }
+            else
+            {
+                linkedWebsite.Status = dto.Status;
+                linkedWebsite.UpdatedAt = DateTime.UtcNow;
+            }
+        }
+        else if (linkedWebsite != null)
+        {
+            linkedWebsite.Status = dto.Status;
+            linkedWebsite.IsPublished = false;
+            linkedWebsite.UpdatedAt = DateTime.UtcNow;
+        }
+
         await _context.SaveChangesAsync(ct);
 
         return Ok(new
@@ -163,7 +212,10 @@ public class WebsiteProjectRequestsController : ControllerBase
             success = true,
             id = project.Id,
             status = project.Status,
-            updatedAt = project.UpdatedAt
+            updatedAt = project.UpdatedAt,
+            websiteId = linkedWebsite?.Id,
+            websiteSlug = linkedWebsite?.WebsiteSlug,
+            isPublished = linkedWebsite?.IsPublished
         });
     }
 

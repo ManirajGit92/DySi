@@ -78,6 +78,7 @@ builder.Services.AddScoped<IClaimsTransformation, SqlRoleClaimsTransformation>()
 builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
 builder.Services.AddScoped<IGoogleOAuthService, GoogleOAuthService>();
 builder.Services.AddScoped<IJwtTokenService, JwtTokenService>();
+builder.Services.AddScoped<IWebsiteSlugService, WebsiteSlugService>();
 builder.Services.AddScoped<IMediaStorageService, LocalMediaStorageService>();
 
 // Angular CORS (configurable with exact origins, no wildcards)

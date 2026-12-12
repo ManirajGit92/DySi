@@ -4,8 +4,10 @@ import { BehaviorSubject, Observable } from 'rxjs';
 import { SiteConfig } from '../models/tenant.models';
 
 export const RESERVED_ROUTES = new Set([
+  'official',
   'admin',
   'super-admin',
+  'auth',
   'login',
   'register',
   'forgot-password',
@@ -13,6 +15,8 @@ export const RESERVED_ROUTES = new Set([
   'services',
   'bookTicket',
   'add-feedback',
+  'profile',
+  'gym',
   'test',
   'api',
   'assets',
@@ -20,11 +24,14 @@ export const RESERVED_ROUTES = new Set([
   'home',
   'about',
   'contact',
+  'products',
   'team',
   'faq',
   'gallery',
   'bookings',
-  'settings'
+  'settings',
+  '404',
+  'not-found',
 ]);
 
 @Injectable({ providedIn: 'root' })

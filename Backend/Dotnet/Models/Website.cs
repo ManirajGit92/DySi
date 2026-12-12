@@ -9,8 +9,14 @@ public class Website
 
     public int? OwnerUserId { get; set; }
 
+    public int? ProjectRequestId { get; set; }
+
     [MaxLength(128)]
     public string? OwnerFirebaseUid { get; set; }
+
+    /// <summary>Unique lowercase URL slug for shared DySi hosting (e.g., "mani" for /mani). Stored separately from DomainName.</summary>
+    [MaxLength(100)]
+    public string? WebsiteSlug { get; set; }
 
     public string BusinessName { get; set; } = "";
 
@@ -51,4 +57,7 @@ public class Website
 
     [JsonIgnore]
     public AppUser? OwnerUser { get; set; }
+
+    [JsonIgnore]
+    public WebsiteProjectRequest? ProjectRequest { get; set; }
 }

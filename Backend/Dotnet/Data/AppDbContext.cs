@@ -92,7 +92,18 @@ public class AppDbContext : DbContext
                 .HasForeignKey(x => x.OwnerUserId)
                 .OnDelete(DeleteBehavior.SetNull);
 
+            entity.HasOne(x => x.ProjectRequest)
+                .WithMany()
+                .HasForeignKey(x => x.ProjectRequestId)
+                .OnDelete(DeleteBehavior.SetNull);
+
             entity.HasIndex(x => x.OwnerFirebaseUid);
+            entity.HasIndex(x => x.WebsiteSlug)
+                .IsUnique()
+                .HasFilter("[WebsiteSlug] IS NOT NULL");
+            entity.HasIndex(x => x.ProjectRequestId)
+                .IsUnique()
+                .HasFilter("[ProjectRequestId] IS NOT NULL");
             entity.HasIndex(x => x.NormalizedSubdomain)
                 .IsUnique()
                 .HasFilter("[NormalizedSubdomain] IS NOT NULL");

@@ -979,6 +979,9 @@ namespace Dysi.Api.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<int?>("ProjectRequestId")
+                        .HasColumnType("int");
+
                     b.Property<string>("SiteType")
                         .IsRequired()
                         .HasMaxLength(30)
@@ -1000,6 +1003,10 @@ namespace Dysi.Api.Migrations
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("datetime2");
 
+                    b.Property<string>("WebsiteSlug")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
                     b.HasKey("Id");
 
                     b.HasIndex("FirebaseDocId")
@@ -1017,6 +1024,14 @@ namespace Dysi.Api.Migrations
                     b.HasIndex("OwnerFirebaseUid");
 
                     b.HasIndex("OwnerUserId");
+
+                    b.HasIndex("ProjectRequestId")
+                        .IsUnique()
+                        .HasFilter("[ProjectRequestId] IS NOT NULL");
+
+                    b.HasIndex("WebsiteSlug")
+                        .IsUnique()
+                        .HasFilter("[WebsiteSlug] IS NOT NULL");
 
                     b.ToTable("Websites");
                 });
@@ -1461,7 +1476,14 @@ namespace Dysi.Api.Migrations
                         .HasForeignKey("OwnerUserId")
                         .OnDelete(DeleteBehavior.SetNull);
 
+                    b.HasOne("Dysi.Api.Models.WebsiteProjectRequest", "ProjectRequest")
+                        .WithMany()
+                        .HasForeignKey("ProjectRequestId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.Navigation("OwnerUser");
+
+                    b.Navigation("ProjectRequest");
                 });
 
             modelBuilder.Entity("Dysi.Api.Models.WebsiteMenu", b =>
