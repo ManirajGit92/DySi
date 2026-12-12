@@ -27,7 +27,7 @@ public class GymWorkspaceController : ControllerBase
     {
         var user = await _currentUser.GetOrCreateCurrentUserAsync(ct);
         var workspace = await _db.GymMemberWorkspaces.AsNoTracking()
-            .FirstOrDefaultAsync(w => w.OwnerFirebaseUid == user.FirebaseUid, ct);
+            .FirstOrDefaultAsync(w => w.OwnerUserId == user.Id, ct);
 
         if (workspace == null)
             return NotFound();
@@ -40,7 +40,7 @@ public class GymWorkspaceController : ControllerBase
     {
         var user = await _currentUser.GetOrCreateCurrentUserAsync(ct);
         var workspace = await _db.GymMemberWorkspaces
-            .FirstOrDefaultAsync(w => w.OwnerFirebaseUid == user.FirebaseUid, ct);
+            .FirstOrDefaultAsync(w => w.OwnerUserId == user.Id, ct);
 
         if (workspace == null)
         {

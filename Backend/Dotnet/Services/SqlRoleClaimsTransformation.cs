@@ -7,18 +7,19 @@ using Microsoft.EntityFrameworkCore;
 namespace Dysi.Api.Services;
 
 /// <summary>
-/// Enriches validated Firebase JWT principals with SQL Server RBAC roles (Admin, SuperAdmin, Restricted).
+/// Enriches validated DySi JWT principals with live SQL Server RBAC roles (Admin, SuperAdmin, Restricted)
+/// so role revocations or account restrictions take effect immediately.
 /// </summary>
-public class FirebaseRoleClaimsTransformation : IClaimsTransformation
+public class SqlRoleClaimsTransformation : IClaimsTransformation
 {
     private readonly AppDbContext _db;
     private readonly IConfiguration _config;
-    private readonly ILogger<FirebaseRoleClaimsTransformation> _logger;
+    private readonly ILogger<SqlRoleClaimsTransformation> _logger;
 
-    public FirebaseRoleClaimsTransformation(
+    public SqlRoleClaimsTransformation(
         AppDbContext db,
         IConfiguration config,
-        ILogger<FirebaseRoleClaimsTransformation> logger)
+        ILogger<SqlRoleClaimsTransformation> logger)
     {
         _db = db;
         _config = config;
@@ -33,14 +34,13 @@ public class FirebaseRoleClaimsTransformation : IClaimsTransformation
         if (identity.HasClaim(c => c.Type == "dysi:claims_loaded"))
             return principal;
 
-        var uid = principal.FindFirstValue("user_id")
+        var rawId = principal.FindFirstValue("dysi_uid")
             ?? principal.FindFirstValue(ClaimTypes.NameIdentifier)
             ?? principal.FindFirstValue("sub");
+        int.TryParse(rawId, out var userId);
+
         var email = (principal.FindFirstValue(ClaimTypes.Email)
             ?? principal.FindFirstValue("email"))?.Trim().ToLowerInvariant();
-
-        if (string.IsNullOrWhiteSpace(uid) && string.IsNullOrWhiteSpace(email))
-            return principal;
 
         var bootstrapSuperAdmins = (_config.GetSection("Auth:BootstrapSuperAdminEmails").Get<string[]>() ?? Array.Empty<string>())
             .Select(e => e.Trim().ToLowerInvariant())
@@ -49,16 +49,19 @@ public class FirebaseRoleClaimsTransformation : IClaimsTransformation
         AppUser? user = null;
         try
         {
-            user = await _db.Users
-                .AsNoTracking()
-                .FirstOrDefaultAsync(u =>
-                    (!string.IsNullOrWhiteSpace(uid) && u.FirebaseUid == uid) ||
-                    (!string.IsNullOrWhiteSpace(email) && u.Email == email));
+            if (userId > 0)
+                user = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId);
+            else if (!string.IsNullOrWhiteSpace(email))
+                user = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Email == email);
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "Could not query Users table during role transformation (ensure EF Core migrations are applied).");
+            _logger.LogWarning(ex, "Could not query Users table during role transformation.");
         }
+
+        // Remove stale JWT role claims and apply live DB role state
+        foreach (var existingRole in identity.FindAll(ClaimTypes.Role).ToList())
+            identity.RemoveClaim(existingRole);
 
         var isRestricted = user?.IsRestricted == true;
         var isSuperAdmin = !isRestricted && (user?.IsSuperAdmin == true || (!string.IsNullOrWhiteSpace(email) && bootstrapSuperAdmins.Contains(email)));

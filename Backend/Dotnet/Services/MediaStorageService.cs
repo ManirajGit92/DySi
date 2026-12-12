@@ -5,7 +5,7 @@ namespace Dysi.Api.Services;
 
 public interface IMediaStorageService
 {
-    Task<MediaFile> SaveAsync(IFormFile file, string? ownerFirebaseUid, string baseUrl, CancellationToken ct = default);
+    Task<MediaFile> SaveAsync(IFormFile file, int? ownerUserId, string? ownerFirebaseUid, string baseUrl, CancellationToken ct = default);
 }
 
 public class LocalMediaStorageService : IMediaStorageService
@@ -26,7 +26,7 @@ public class LocalMediaStorageService : IMediaStorageService
         _db = db;
     }
 
-    public async Task<MediaFile> SaveAsync(IFormFile file, string? ownerFirebaseUid, string baseUrl, CancellationToken ct = default)
+    public async Task<MediaFile> SaveAsync(IFormFile file, int? ownerUserId, string? ownerFirebaseUid, string baseUrl, CancellationToken ct = default)
     {
         if (file == null || file.Length == 0)
             throw new ArgumentException("File is empty.");
@@ -57,6 +57,7 @@ public class LocalMediaStorageService : IMediaStorageService
 
         var record = new MediaFile
         {
+            OwnerUserId = ownerUserId,
             OwnerFirebaseUid = ownerFirebaseUid,
             FileName = Path.GetFileName(file.FileName),
             StoredFileName = storedFileName,

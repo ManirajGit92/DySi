@@ -7,9 +7,10 @@ using Microsoft.IdentityModel.Tokens;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Controllers & HTTP context
+// Controllers, HTTP context, and outgoing HTTP client for Google OAuth
 builder.Services.AddControllers();
 builder.Services.AddHttpContextAccessor();
+builder.Services.AddHttpClient("GoogleOAuth");
 
 // SQL Server / Azure SQL with transient fault retries
 builder.Services.AddDbContext<AppDbContext>(options =>
@@ -19,23 +20,25 @@ builder.Services.AddDbContext<AppDbContext>(options =>
     )
 );
 
-// Firebase ID Token JWT Bearer Authentication
-var firebaseProjectId = builder.Configuration["Firebase:ProjectId"] ?? "dysi-553d1";
-var firebaseAuthority = $"https://securetoken.google.com/{firebaseProjectId}";
+// DySi-issued JWT Bearer Authentication (validated against server SigningKey)
+var jwtIssuer = builder.Configuration["Jwt:Issuer"] ?? "dysi-api";
+var jwtAudience = builder.Configuration["Jwt:Audience"] ?? "dysi-web";
+var jwtSigningKey = JwtTokenService.ResolveSigningKey(builder.Configuration);
 
 builder.Services
     .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
     {
-        options.Authority = firebaseAuthority;
         options.TokenValidationParameters = new TokenValidationParameters
         {
             ValidateIssuer = true,
-            ValidIssuer = firebaseAuthority,
+            ValidIssuer = jwtIssuer,
             ValidateAudience = true,
-            ValidAudience = firebaseProjectId,
+            ValidAudience = jwtAudience,
             ValidateLifetime = true,
             ValidateIssuerSigningKey = true,
+            IssuerSigningKey = jwtSigningKey,
+            ClockSkew = TimeSpan.FromMinutes(1),
             NameClaimType = "name",
             RoleClaimType = System.Security.Claims.ClaimTypes.Role
         };
@@ -45,14 +48,14 @@ builder.Services
             {
                 var logger = context.HttpContext.RequestServices
                     .GetRequiredService<ILoggerFactory>()
-                    .CreateLogger("FirebaseJwtAuth");
-                logger.LogWarning(context.Exception, "Firebase JWT authentication failed.");
+                    .CreateLogger("DysiJwtAuth");
+                logger.LogWarning(context.Exception, "DySi JWT authentication failed.");
                 return Task.CompletedTask;
             }
         };
     });
 
-// Authorization policies backed by SQL Server RBAC claims transformation
+// Authorization policies backed by live SQL Server RBAC claims transformation
 builder.Services.AddAuthorization(options =>
 {
     options.AddPolicy("NotRestricted", policy =>
@@ -71,11 +74,13 @@ builder.Services.AddAuthorization(options =>
 });
 
 // Application services
-builder.Services.AddScoped<IClaimsTransformation, FirebaseRoleClaimsTransformation>();
+builder.Services.AddScoped<IClaimsTransformation, SqlRoleClaimsTransformation>();
 builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
+builder.Services.AddScoped<IGoogleOAuthService, GoogleOAuthService>();
+builder.Services.AddScoped<IJwtTokenService, JwtTokenService>();
 builder.Services.AddScoped<IMediaStorageService, LocalMediaStorageService>();
 
-// Angular CORS (configurable with safe defaults)
+// Angular CORS (configurable with exact origins, no wildcards)
 var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
     ?? new[] { "http://localhost:4200", "https://dysi.web.app", "https://www.dysi.web.app" };
 

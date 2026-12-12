@@ -2,11 +2,41 @@ using System.ComponentModel.DataAnnotations;
 
 namespace Dysi.Api.DTOs;
 
+public class GoogleAuthExchangeDto
+{
+    [Required]
+    public string Code { get; set; } = string.Empty;
+
+    [Required]
+    public string CodeVerifier { get; set; } = string.Empty;
+
+    [Required]
+    public string RedirectUri { get; set; } = string.Empty;
+
+    public string? Nonce { get; set; }
+}
+
+public class RefreshTokenRequestDto
+{
+    [Required]
+    public string RefreshToken { get; set; } = string.Empty;
+}
+
+public class AuthSessionResponseDto
+{
+    public string AccessToken { get; set; } = string.Empty;
+    public DateTime ExpiresAt { get; set; }
+    public string RefreshToken { get; set; } = string.Empty;
+    public AuthUserResponseDto User { get; set; } = new();
+}
+
 public class AuthUserResponseDto
 {
     public int Id { get; set; }
-    public string FirebaseUid { get; set; } = string.Empty;
+    public string? GoogleSubjectId { get; set; }
+    public string? FirebaseUid { get; set; }
     public string Email { get; set; } = string.Empty;
+    public bool EmailVerified { get; set; }
     public string DisplayName { get; set; } = string.Empty;
     public string? Phone { get; set; }
     public string? PhotoUrl { get; set; }

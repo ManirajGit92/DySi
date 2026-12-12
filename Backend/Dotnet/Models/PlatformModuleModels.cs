@@ -65,8 +65,8 @@ public class GymMemberWorkspace
 
     public int OwnerUserId { get; set; }
 
-    [Required, MaxLength(128)]
-    public string OwnerFirebaseUid { get; set; } = string.Empty;
+    [MaxLength(128)]
+    public string? OwnerFirebaseUid { get; set; }
 
     public string WorkspaceJson { get; set; } = "{}";
 
@@ -81,6 +81,8 @@ public class GymMemberWorkspace
 public class MediaFile
 {
     public int Id { get; set; }
+
+    public int? OwnerUserId { get; set; }
 
     [MaxLength(128)]
     public string? OwnerFirebaseUid { get; set; }

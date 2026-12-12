@@ -32,8 +32,10 @@ public class UsersAdminController : ControllerBase
             .Select(u => new AuthUserResponseDto
             {
                 Id = u.Id,
+                GoogleSubjectId = u.GoogleSubjectId,
                 FirebaseUid = u.FirebaseUid,
                 Email = u.Email,
+                EmailVerified = u.EmailVerified,
                 DisplayName = u.DisplayName,
                 Phone = u.Phone,
                 PhotoUrl = u.PhotoUrl,

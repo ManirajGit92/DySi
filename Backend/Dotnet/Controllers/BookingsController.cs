@@ -35,11 +35,15 @@ public class BookingsController : ControllerBase
     [Authorize(Policy = "NotRestricted")]
     public async Task<IActionResult> GetMine(CancellationToken ct)
     {
+        var userId = _currentUser.UserId;
         var uid = _currentUser.FirebaseUid;
         var email = _currentUser.Email;
 
         var bookings = await _db.Bookings.AsNoTracking()
-            .Where(b => b.OwnerFirebaseUid == uid || (email != null && b.Email == email))
+            .Where(b =>
+                (userId.HasValue && b.OwnerUserId == userId.Value) ||
+                (uid != null && b.OwnerFirebaseUid == uid) ||
+                (email != null && b.Email == email))
             .OrderByDescending(b => b.CreatedAt)
             .ToListAsync(ct);
 
@@ -53,6 +57,7 @@ public class BookingsController : ControllerBase
     {
         var booking = new Booking
         {
+            OwnerUserId = _currentUser.IsAuthenticated ? _currentUser.UserId : null,
             OwnerFirebaseUid = _currentUser.IsAuthenticated ? _currentUser.FirebaseUid : null,
             BookingCode = string.IsNullOrWhiteSpace(dto.BookingCode) ? $"DYSI-{DateTime.UtcNow:yyyyMMddHHmmss}" : dto.BookingCode.Trim(),
             FullName = dto.FullName.Trim(),
@@ -92,7 +97,7 @@ public class BookingsController : ControllerBase
         if (booking == null) return NotFound();
 
         if (!_currentUser.IsAdmin &&
-            !string.Equals(booking.OwnerFirebaseUid, _currentUser.FirebaseUid, StringComparison.Ordinal) &&
+            !_currentUser.OwnsRecord(booking.OwnerUserId, booking.OwnerFirebaseUid) &&
             !string.Equals(booking.Email, _currentUser.Email, StringComparison.OrdinalIgnoreCase))
         {
             return Forbid();

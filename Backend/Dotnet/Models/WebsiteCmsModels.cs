@@ -9,6 +9,8 @@ public class WebsiteMenu
 
     public int? WebsiteId { get; set; }
 
+    public int? OwnerUserId { get; set; }
+
     [MaxLength(128)]
     public string? OwnerFirebaseUid { get; set; }
 
@@ -41,6 +43,8 @@ public class WebsiteSection
     public int Id { get; set; }
 
     public int? WebsiteId { get; set; }
+
+    public int? OwnerUserId { get; set; }
 
     [MaxLength(128)]
     public string? OwnerFirebaseUid { get; set; }
@@ -112,6 +116,8 @@ public class WebsiteSetting
     public int Id { get; set; }
 
     public int? WebsiteId { get; set; }
+
+    public int? OwnerUserId { get; set; }
 
     [MaxLength(128)]
     public string? OwnerFirebaseUid { get; set; }

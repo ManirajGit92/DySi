@@ -70,6 +70,8 @@ public class Booking
 {
     public int Id { get; set; }
 
+    public int? OwnerUserId { get; set; }
+
     [MaxLength(128)]
     public string? OwnerFirebaseUid { get; set; }
 

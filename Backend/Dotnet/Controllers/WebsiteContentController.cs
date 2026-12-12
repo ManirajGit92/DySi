@@ -47,6 +47,7 @@ public class WebsiteContentController : ControllerBase
         var menu = new WebsiteMenu
         {
             WebsiteId = dto.WebsiteId,
+            OwnerUserId = globalScope && _currentUser.IsSuperAdmin ? null : _currentUser.UserId,
             OwnerFirebaseUid = scopeUid,
             Title = dto.Title.Trim(),
             RouteKey = dto.RouteKey.Trim(),
@@ -67,7 +68,7 @@ public class WebsiteContentController : ControllerBase
     {
         var menu = await _db.WebsiteMenus.FindAsync(new object[] { id }, ct);
         if (menu == null) return NotFound();
-        if (!CanModifyScope(menu.OwnerFirebaseUid)) return Forbid();
+        if (!CanModifyScope(menu.OwnerUserId, menu.OwnerFirebaseUid)) return Forbid();
 
         menu.Title = dto.Title.Trim();
         menu.RouteKey = dto.RouteKey.Trim();
@@ -86,7 +87,7 @@ public class WebsiteContentController : ControllerBase
     {
         var menu = await _db.WebsiteMenus.FindAsync(new object[] { id }, ct);
         if (menu == null) return NotFound();
-        if (!CanModifyScope(menu.OwnerFirebaseUid)) return Forbid();
+        if (!CanModifyScope(menu.OwnerUserId, menu.OwnerFirebaseUid)) return Forbid();
 
         _db.WebsiteMenus.Remove(menu);
         await _db.SaveChangesAsync(ct);
@@ -119,6 +120,7 @@ public class WebsiteContentController : ControllerBase
         var section = new WebsiteSection
         {
             WebsiteId = dto.WebsiteId,
+            OwnerUserId = globalScope && _currentUser.IsSuperAdmin ? null : _currentUser.UserId,
             OwnerFirebaseUid = scopeUid,
             SectionKey = dto.SectionKey.Trim(),
             Title = dto.Title.Trim(),
@@ -154,7 +156,7 @@ public class WebsiteContentController : ControllerBase
     {
         var section = await _db.WebsiteSections.FindAsync(new object[] { id }, ct);
         if (section == null) return NotFound();
-        if (!CanModifyScope(section.OwnerFirebaseUid)) return Forbid();
+        if (!CanModifyScope(section.OwnerUserId, section.OwnerFirebaseUid)) return Forbid();
 
         section.SectionKey = dto.SectionKey.Trim();
         section.Title = dto.Title.Trim();
@@ -188,7 +190,7 @@ public class WebsiteContentController : ControllerBase
     {
         var section = await _db.WebsiteSections.FindAsync(new object[] { id }, ct);
         if (section == null) return NotFound();
-        if (!CanModifyScope(section.OwnerFirebaseUid)) return Forbid();
+        if (!CanModifyScope(section.OwnerUserId, section.OwnerFirebaseUid)) return Forbid();
 
         _db.WebsiteSections.Remove(section);
         await _db.SaveChangesAsync(ct);
@@ -219,6 +221,7 @@ public class WebsiteContentController : ControllerBase
             setting = new WebsiteSetting
             {
                 ScopeKey = scopeKey,
+                OwnerUserId = globalScope && _currentUser.IsSuperAdmin ? null : _currentUser.UserId,
                 OwnerFirebaseUid = scopeUid,
                 WebsiteId = dto.WebsiteId
             };
@@ -238,13 +241,11 @@ public class WebsiteContentController : ControllerBase
     {
         if (globalScope && _currentUser.IsSuperAdmin)
             return null;
-        return _currentUser.FirebaseUid;
+        return _currentUser.FirebaseUid ?? _currentUser.UserId?.ToString();
     }
 
-    private bool CanModifyScope(string? targetOwnerUid)
+    private bool CanModifyScope(int? targetOwnerUserId, string? targetOwnerUid)
     {
-        if (_currentUser.IsSuperAdmin) return true;
-        return !string.IsNullOrWhiteSpace(targetOwnerUid) &&
-               string.Equals(targetOwnerUid, _currentUser.FirebaseUid, StringComparison.Ordinal);
+        return _currentUser.OwnsRecord(targetOwnerUserId, targetOwnerUid);
     }
 }

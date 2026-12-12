@@ -9,8 +9,8 @@ public class UserProject
 
     public int OwnerUserId { get; set; }
 
-    [Required, MaxLength(128)]
-    public string OwnerFirebaseUid { get; set; } = string.Empty;
+    [MaxLength(128)]
+    public string? OwnerFirebaseUid { get; set; }
 
     [Required, MaxLength(200)]
     public string Name { get; set; } = string.Empty;
@@ -44,8 +44,8 @@ public class SupportChat
 
     public int OwnerUserId { get; set; }
 
-    [Required, MaxLength(128)]
-    public string OwnerFirebaseUid { get; set; } = string.Empty;
+    [MaxLength(128)]
+    public string? OwnerFirebaseUid { get; set; }
 
     [Required, MaxLength(250)]
     public string Subject { get; set; } = string.Empty;

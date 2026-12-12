@@ -35,8 +35,11 @@ public class WebsitesController : ControllerBase
     [Authorize(Policy = "NotRestricted")]
     public async Task<IActionResult> GetMySite(CancellationToken ct)
     {
+        var userId = _currentUser.UserId;
         var uid = _currentUser.FirebaseUid;
-        var site = await _context.Websites.AsNoTracking().FirstOrDefaultAsync(w => w.OwnerFirebaseUid == uid, ct);
+        var site = await _context.Websites.AsNoTracking().FirstOrDefaultAsync(w =>
+            (userId.HasValue && w.OwnerUserId == userId.Value) ||
+            (uid != null && w.OwnerFirebaseUid == uid), ct);
         return Ok(site);
     }
 
@@ -131,7 +134,7 @@ public class WebsitesController : ControllerBase
         if (website == null)
             return NotFound();
 
-        if (!_currentUser.IsSuperAdmin && !string.Equals(website.OwnerFirebaseUid, _currentUser.FirebaseUid, StringComparison.Ordinal))
+        if (!_currentUser.OwnsRecord(website.OwnerUserId, website.OwnerFirebaseUid))
             return Forbid();
 
         var normSub = string.IsNullOrWhiteSpace(dto.Subdomain) ? null : NormalizeIdentifier(dto.Subdomain, "subdomain");
@@ -169,7 +172,7 @@ public class WebsitesController : ControllerBase
         if (website == null)
             return NotFound();
 
-        if (!_currentUser.IsSuperAdmin && !string.Equals(website.OwnerFirebaseUid, _currentUser.FirebaseUid, StringComparison.Ordinal))
+        if (!_currentUser.OwnsRecord(website.OwnerUserId, website.OwnerFirebaseUid))
             return Forbid();
 
         return Ok(website);

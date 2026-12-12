@@ -25,7 +25,7 @@ public class MediaController : ControllerBase
         try
         {
             var baseUrl = $"{Request.Scheme}://{Request.Host}";
-            var saved = await _storage.SaveAsync(file, _currentUser.FirebaseUid, baseUrl, ct);
+            var saved = await _storage.SaveAsync(file, _currentUser.UserId, _currentUser.FirebaseUid, baseUrl, ct);
             return Ok(new
             {
                 id = saved.Id,

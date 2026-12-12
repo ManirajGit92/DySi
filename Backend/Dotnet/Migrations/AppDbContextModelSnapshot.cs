@@ -122,8 +122,14 @@ namespace Dysi.Api.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
 
+                    b.Property<bool>("EmailVerified")
+                        .HasColumnType("bit");
+
                     b.Property<string>("FirebaseUid")
-                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<string>("GoogleSubjectId")
                         .HasMaxLength(128)
                         .HasColumnType("nvarchar(128)");
 
@@ -167,7 +173,12 @@ namespace Dysi.Api.Migrations
                         .IsUnique();
 
                     b.HasIndex("FirebaseUid")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("[FirebaseUid] IS NOT NULL");
+
+                    b.HasIndex("GoogleSubjectId")
+                        .IsUnique()
+                        .HasFilter("[GoogleSubjectId] IS NOT NULL");
 
                     b.ToTable("Users", (string)null);
                 });
@@ -232,6 +243,9 @@ namespace Dysi.Api.Migrations
                     b.Property<string>("OwnerFirebaseUid")
                         .HasMaxLength(128)
                         .HasColumnType("nvarchar(128)");
+
+                    b.Property<int?>("OwnerUserId")
+                        .HasColumnType("int");
 
                     b.Property<string>("PackageImageUrl")
                         .HasMaxLength(1000)
@@ -431,7 +445,6 @@ namespace Dysi.Api.Migrations
                         .HasColumnType("datetime2");
 
                     b.Property<string>("OwnerFirebaseUid")
-                        .IsRequired()
                         .HasMaxLength(128)
                         .HasColumnType("nvarchar(128)");
 
@@ -448,9 +461,11 @@ namespace Dysi.Api.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("OwnerFirebaseUid")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("[OwnerFirebaseUid] IS NOT NULL");
 
-                    b.HasIndex("OwnerUserId");
+                    b.HasIndex("OwnerUserId")
+                        .IsUnique();
 
                     b.ToTable("GymMemberWorkspaces");
                 });
@@ -479,6 +494,9 @@ namespace Dysi.Api.Migrations
                     b.Property<string>("OwnerFirebaseUid")
                         .HasMaxLength(128)
                         .HasColumnType("nvarchar(128)");
+
+                    b.Property<int?>("OwnerUserId")
+                        .HasColumnType("int");
 
                     b.Property<long>("SizeBytes")
                         .HasColumnType("bigint");
@@ -748,7 +766,6 @@ namespace Dysi.Api.Migrations
                         .HasColumnType("nvarchar(max)");
 
                     b.Property<string>("OwnerFirebaseUid")
-                        .IsRequired()
                         .HasMaxLength(128)
                         .HasColumnType("nvarchar(128)");
 
@@ -838,7 +855,6 @@ namespace Dysi.Api.Migrations
                         .HasColumnType("nvarchar(200)");
 
                     b.Property<string>("OwnerFirebaseUid")
-                        .IsRequired()
                         .HasMaxLength(128)
                         .HasColumnType("nvarchar(128)");
 
@@ -872,6 +888,41 @@ namespace Dysi.Api.Migrations
                     b.HasIndex("OwnerUserId");
 
                     b.ToTable("UserProjects");
+                });
+
+            modelBuilder.Entity("Dysi.Api.Models.UserRefreshToken", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("ExpiresAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("RevokedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique();
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("UserRefreshTokens");
                 });
 
             modelBuilder.Entity("Dysi.Api.Models.Website", b =>
@@ -991,6 +1042,9 @@ namespace Dysi.Api.Migrations
                     b.Property<string>("OwnerFirebaseUid")
                         .HasMaxLength(128)
                         .HasColumnType("nvarchar(128)");
+
+                    b.Property<int?>("OwnerUserId")
+                        .HasColumnType("int");
 
                     b.Property<string>("RouteKey")
                         .IsRequired()
@@ -1252,6 +1306,9 @@ namespace Dysi.Api.Migrations
                         .HasMaxLength(128)
                         .HasColumnType("nvarchar(128)");
 
+                    b.Property<int?>("OwnerUserId")
+                        .HasColumnType("int");
+
                     b.Property<string>("SectionKey")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -1314,6 +1371,9 @@ namespace Dysi.Api.Migrations
                     b.Property<string>("OwnerFirebaseUid")
                         .HasMaxLength(128)
                         .HasColumnType("nvarchar(128)");
+
+                    b.Property<int?>("OwnerUserId")
+                        .HasColumnType("int");
 
                     b.Property<string>("ScopeKey")
                         .IsRequired()
@@ -1381,6 +1441,17 @@ namespace Dysi.Api.Migrations
                         .IsRequired();
 
                     b.Navigation("OwnerUser");
+                });
+
+            modelBuilder.Entity("Dysi.Api.Models.UserRefreshToken", b =>
+                {
+                    b.HasOne("Dysi.Api.Models.AppUser", "User")
+                        .WithMany("RefreshTokens")
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("Dysi.Api.Models.Website", b =>
@@ -1458,6 +1529,8 @@ namespace Dysi.Api.Migrations
             modelBuilder.Entity("Dysi.Api.Models.AppUser", b =>
                 {
                     b.Navigation("Preference");
+
+                    b.Navigation("RefreshTokens");
                 });
 
             modelBuilder.Entity("Dysi.Api.Models.WebsiteProjectRequest", b =>

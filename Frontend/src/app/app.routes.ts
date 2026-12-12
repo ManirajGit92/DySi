@@ -3,6 +3,11 @@ import { superAdminGuard } from './core/guards/super-admin.guard';
 
 export const routes: Routes = [
   {
+    path: 'auth/google/callback',
+    loadComponent: () =>
+      import('./pages/auth-callback/auth-callback').then((m) => m.AuthCallbackComponent),
+  },
+  {
     path: 'services',
     loadComponent: () =>
       import('./pages/services-page/services-page').then((m) => m.ServicesPageComponent),

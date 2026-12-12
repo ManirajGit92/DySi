@@ -73,6 +73,7 @@ public class WebsiteProjectRequestsController : ControllerBase
     [Authorize(Policy = "NotRestricted")]
     public async Task<IActionResult> GetMine(CancellationToken ct)
     {
+        var userId = _currentUser.UserId;
         var uid = _currentUser.FirebaseUid;
         var email = _currentUser.Email;
 
@@ -80,7 +81,10 @@ public class WebsiteProjectRequestsController : ControllerBase
             .AsNoTracking()
             .Include(x => x.AlternativeDomains)
             .Include(x => x.Comments.OrderByDescending(c => c.CreatedAt))
-            .Where(x => x.OwnerFirebaseUid == uid || (x.OwnerFirebaseUid == null && email != null && x.EmailAddress.ToLower() == email))
+            .Where(x =>
+                (userId.HasValue && x.OwnerUserId == userId.Value) ||
+                (uid != null && x.OwnerFirebaseUid == uid) ||
+                (x.OwnerUserId == null && x.OwnerFirebaseUid == null && email != null && x.EmailAddress.ToLower() == email))
             .OrderByDescending(x => x.CreatedAt)
             .ToListAsync(ct);
 
@@ -103,8 +107,7 @@ public class WebsiteProjectRequestsController : ControllerBase
             return NotFound(new { message = "Project requirement not found." });
         }
 
-        if (!_currentUser.IsSuperAdmin &&
-            !string.Equals(project.OwnerFirebaseUid, _currentUser.FirebaseUid, StringComparison.Ordinal))
+        if (!_currentUser.OwnsRecord(project.OwnerUserId, project.OwnerFirebaseUid))
         {
             return Forbid();
         }
@@ -234,8 +237,7 @@ public class WebsiteProjectRequestsController : ControllerBase
         if (project == null)
             return NotFound(new { message = "Project requirement not found." });
 
-        if (!_currentUser.IsSuperAdmin &&
-            !string.Equals(project.OwnerFirebaseUid, _currentUser.FirebaseUid, StringComparison.Ordinal))
+        if (!_currentUser.OwnsRecord(project.OwnerUserId, project.OwnerFirebaseUid))
         {
             return Forbid();
         }

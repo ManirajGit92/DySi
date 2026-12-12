@@ -107,11 +107,13 @@ export class App implements OnInit, AfterViewInit, OnDestroy {
             path !== '/bookTicket' &&
             path !== '/add-feedback' &&
             path !== '/profile' &&
+            path !== '/auth/google/callback' &&
             !path.startsWith('/gym');
           const admin =
             path === '/admin' ||
             path === '/super-admin' ||
             path === '/profile' ||
+            path === '/auth/google/callback' ||
             path.startsWith('/gym');
           this.isLandingRoute.set(landing);
           this.isAdminRoute.set(admin);

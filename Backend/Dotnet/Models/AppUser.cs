@@ -7,11 +7,18 @@ public class AppUser
 {
     public int Id { get; set; }
 
-    [Required, MaxLength(128)]
-    public string FirebaseUid { get; set; } = string.Empty;
+    /// <summary>Stable Google OIDC subject identifier ("sub" claim).</summary>
+    [MaxLength(128)]
+    public string? GoogleSubjectId { get; set; }
+
+    /// <summary>Legacy Firebase UID retained only for preserving ownership of migrated records.</summary>
+    [MaxLength(128)]
+    public string? FirebaseUid { get; set; }
 
     [Required, MaxLength(200)]
     public string Email { get; set; } = string.Empty;
+
+    public bool EmailVerified { get; set; }
 
     [MaxLength(150)]
     public string DisplayName { get; set; } = string.Empty;
@@ -25,7 +32,7 @@ public class AppUser
     public string? ContactAddress { get; set; }
 
     [MaxLength(50)]
-    public string AuthProvider { get; set; } = "google.com";
+    public string AuthProvider { get; set; } = "google";
 
     [MaxLength(30)]
     public string Status { get; set; } = "active";
@@ -39,7 +46,7 @@ public class AppUser
     /// <summary>JSON dictionary of admin section permissions (dashboard, products, settings, etc.).</summary>
     public string? SectionPermissionsJson { get; set; }
 
-    /// <summary>JSON blob preserving extended profile form fields from Firestore user_profiles.</summary>
+    /// <summary>JSON blob preserving extended profile form fields.</summary>
     public string? ProfileDataJson { get; set; }
 
     public DateTime? LastLoginAt { get; set; }
@@ -50,6 +57,28 @@ public class AppUser
 
     [JsonIgnore]
     public UserPreference? Preference { get; set; }
+
+    [JsonIgnore]
+    public ICollection<UserRefreshToken> RefreshTokens { get; set; } = new List<UserRefreshToken>();
+}
+
+public class UserRefreshToken
+{
+    public int Id { get; set; }
+
+    public int UserId { get; set; }
+
+    [Required, MaxLength(128)]
+    public string TokenHash { get; set; } = string.Empty;
+
+    public DateTime ExpiresAt { get; set; }
+
+    public DateTime? RevokedAt { get; set; }
+
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+
+    [JsonIgnore]
+    public AppUser? User { get; set; }
 }
 
 public class AccessControlLog

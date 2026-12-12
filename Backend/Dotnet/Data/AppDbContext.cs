@@ -18,6 +18,7 @@ public class AppDbContext : DbContext
 
     // Identity, RBAC & user preferences
     public DbSet<AppUser> Users => Set<AppUser>();
+    public DbSet<UserRefreshToken> UserRefreshTokens => Set<UserRefreshToken>();
     public DbSet<AccessControlLog> AccessControlLogs => Set<AccessControlLog>();
     public DbSet<UserPreference> UserPreferences => Set<UserPreference>();
 
@@ -53,11 +54,26 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<AppUser>(entity =>
         {
             entity.ToTable("Users");
-            entity.HasIndex(x => x.FirebaseUid).IsUnique();
+            entity.HasIndex(x => x.GoogleSubjectId)
+                .IsUnique()
+                .HasFilter("[GoogleSubjectId] IS NOT NULL");
+            entity.HasIndex(x => x.FirebaseUid)
+                .IsUnique()
+                .HasFilter("[FirebaseUid] IS NOT NULL");
             entity.HasIndex(x => x.Email).IsUnique();
             entity.HasOne(x => x.Preference)
                 .WithOne(x => x.User)
                 .HasForeignKey<UserPreference>(x => x.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<UserRefreshToken>(entity =>
+        {
+            entity.HasIndex(x => x.TokenHash).IsUnique();
+            entity.HasIndex(x => x.UserId);
+            entity.HasOne(x => x.User)
+                .WithMany(u => u.RefreshTokens)
+                .HasForeignKey(x => x.UserId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
 
@@ -236,7 +252,10 @@ public class AppDbContext : DbContext
                 .HasForeignKey(x => x.OwnerUserId)
                 .OnDelete(DeleteBehavior.Cascade);
 
-            entity.HasIndex(x => x.OwnerFirebaseUid).IsUnique();
+            entity.HasIndex(x => x.OwnerUserId).IsUnique();
+            entity.HasIndex(x => x.OwnerFirebaseUid)
+                .IsUnique()
+                .HasFilter("[OwnerFirebaseUid] IS NOT NULL");
         });
 
         modelBuilder.Entity<MediaFile>(entity =>

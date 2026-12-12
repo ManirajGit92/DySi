@@ -1,19 +1,5 @@
 import { Injectable, inject } from '@angular/core';
 import {
-  Auth,
-  GoogleAuthProvider,
-  User,
-  authState,
-  createUserWithEmailAndPassword,
-  signInWithEmailAndPassword,
-  signInWithPopup,
-  signOut,
-  sendPasswordResetEmail,
-  updatePassword,
-  reauthenticateWithCredential,
-  EmailAuthProvider,
-} from '@angular/fire/auth';
-import {
   Firestore,
   collection,
   collectionData,
@@ -38,16 +24,18 @@ import {
   WebsiteSection,
 } from '../models/website.models';
 import { UserProfile, SiteConfig } from '../models/tenant.models';
+import { AuthUser } from '../models/auth.models';
+import { AuthService } from './auth.service';
 import { TenantResolverService } from './tenant-resolver.service';
 
 @Injectable({ providedIn: 'root' })
 export class WebsiteDataService {
   private readonly firestore = inject(Firestore);
-  private readonly auth = inject(Auth);
+  private readonly authService = inject(AuthService);
   private readonly storage = inject(Storage);
   private readonly tenantResolver = inject(TenantResolverService);
 
-  readonly user$: Observable<User | null> = authState(this.auth);
+  readonly user$: Observable<AuthUser | null> = this.authService.user$;
 
   readonly activeOwnerUid$: Observable<string | null> = combineLatest([
     this.user$.pipe(map((u) => u?.uid || null)),
@@ -56,61 +44,13 @@ export class WebsiteDataService {
     map(([authUid, publicOwnerUid]) => publicOwnerUid || authUid || null)
   );
 
-  private readonly authInitialized = new BehaviorSubject<boolean>(false);
-  readonly authInitialized$ = this.authInitialized.asObservable();
+  readonly authInitialized$ = this.authService.authInitialized$;
 
-  readonly isRestricted$: Observable<boolean> = this.user$.pipe(
-    switchMap((user) => {
-      const email = user?.email;
-      if (!email) return of(false);
-      const docRef = doc(this.firestore, 'restricted_users', email);
-      return docData(docRef).pipe(
-        map((data) => !!data),
-        catchError(() => of(false))
-      );
-    })
-  );
+  readonly isRestricted$: Observable<boolean> = this.authService.isRestricted$;
 
-  readonly isSuperAdmin$: Observable<boolean> = this.user$.pipe(
-    switchMap((user) => {
-      const email = user?.email;
-      if (!email) return of(false);
-      return this.isRestricted$.pipe(
-        switchMap((isRestricted) => {
-          if (isRestricted) return of(false);
-          if (email === 'manirajmca.ac@gmail.com') return of(true);
-          const docRef = doc(this.firestore, 'super_admin', email);
-          return docData(docRef).pipe(
-            map((data) => !!data),
-            catchError(() => of(false))
-          );
-        })
-      );
-    })
-  );
+  readonly isSuperAdmin$: Observable<boolean> = this.authService.isSuperAdmin$;
 
-  readonly isAdmin$: Observable<boolean> = this.user$.pipe(
-    switchMap((user) => {
-      const email = user?.email;
-      if (!email) return of(false);
-      return this.isRestricted$.pipe(
-        switchMap((isRestricted) => {
-          if (isRestricted) return of(false);
-          if (email === 'manirajmca.ac@gmail.com') return of(true);
-          return this.isSuperAdmin$.pipe(
-            switchMap((isSuperAdmin) => {
-              if (isSuperAdmin) return of(true);
-              const docRef = doc(this.firestore, 'admins', email);
-              return docData(docRef).pipe(
-                map((data) => !!data),
-                catchError(() => of(false))
-              );
-            })
-          );
-        })
-      );
-    })
-  );
+  readonly isAdmin$: Observable<boolean> = this.authService.isAdmin$;
 
   // Real-time lists for Super Admin page
   readonly allUsers$ = collectionData(collection(this.firestore, 'users'), { idField: 'id' }) as Observable<any[]>;
@@ -226,30 +166,7 @@ export class WebsiteDataService {
     })
   );
 
-  constructor() {
-    this.user$.subscribe(async (user) => {
-      this.authInitialized.next(true);
-      if (user && user.email) {
-        try {
-          const userRef = doc(this.firestore, 'users', user.uid);
-          await setDoc(
-            userRef,
-            {
-              uid: user.uid,
-              email: user.email,
-              displayName: user.displayName || '',
-              photoURL: user.photoURL || '',
-              lastLogin: serverTimestamp(),
-              providerId: user.providerData[0]?.providerId || 'password',
-            },
-            { merge: true }
-          );
-        } catch (error) {
-          console.error('Error synchronizing user data to Firestore:', error);
-        }
-      }
-    });
-  }
+  constructor() {}
 
   async grantAdmin(email: string, performedBy: string): Promise<void> {
     const adminRef = doc(this.firestore, 'admins', email);
@@ -467,34 +384,28 @@ export class WebsiteDataService {
     catchError(() => of(defaultHeaderSettings))
   );
 
-  signInWithGoogle(): Promise<unknown> {
-    return signInWithPopup(this.auth, new GoogleAuthProvider());
+  signInWithGoogle(returnUrl?: string): Promise<void> {
+    return this.authService.startGoogleSignIn(returnUrl);
   }
 
-  signInWithEmail(email: string, password: string): Promise<unknown> {
-    return signInWithEmailAndPassword(this.auth, email, password);
+  signInWithEmail(_email: string, _password: string): Promise<unknown> {
+    return Promise.reject(new Error('Please use Continue with Google to sign in.'));
   }
 
-  registerWithEmail(email: string, password: string): Promise<unknown> {
-    return createUserWithEmailAndPassword(this.auth, email, password);
+  registerWithEmail(_email: string, _password: string): Promise<unknown> {
+    return Promise.reject(new Error('Please use Continue with Google to create your account.'));
   }
 
-  sendPasswordReset(email: string): Promise<void> {
-    return sendPasswordResetEmail(this.auth, email);
+  sendPasswordReset(_email: string): Promise<void> {
+    return Promise.reject(new Error('Password reset is managed through your Google account.'));
   }
 
-  async changePassword(currentPassword: string, newPassword: string): Promise<void> {
-    const user = this.auth.currentUser;
-    if (!user || !user.email) {
-      throw new Error('No authenticated user found.');
-    }
-    const credential = EmailAuthProvider.credential(user.email, currentPassword);
-    await reauthenticateWithCredential(user, credential);
-    await updatePassword(user, newPassword);
+  async changePassword(_currentPassword: string, _newPassword: string): Promise<void> {
+    throw new Error('Password management is handled through your Google account.');
   }
 
   signOut(): Promise<void> {
-    return signOut(this.auth);
+    return this.authService.logout();
   }
 
   async getUserSite(uid: string): Promise<SiteConfig | null> {
@@ -632,7 +543,7 @@ export class WebsiteDataService {
   }
 
   upsertMenu(menu: MenuItem): Promise<void> {
-    const ownerUid = menu.ownerUid || this.auth.currentUser?.uid || '';
+    const ownerUid = menu.ownerUid || this.authService.currentUser?.uid || '';
     const id = menu.id || (ownerUid ? `${ownerUid}_${menu.sectionId || crypto.randomUUID()}` : crypto.randomUUID());
     return setDoc(doc(this.firestore, 'menus', id), { ...menu, id, ownerUid }, { merge: true });
   }
@@ -642,7 +553,7 @@ export class WebsiteDataService {
   }
 
   upsertSection(section: WebsiteSection): Promise<void> {
-    const ownerUid = section.ownerUid || this.auth.currentUser?.uid || '';
+    const ownerUid = section.ownerUid || this.authService.currentUser?.uid || '';
     const id = section.id || (ownerUid ? `${ownerUid}_${section.sectionId || crypto.randomUUID()}` : crypto.randomUUID());
     return setDoc(
       doc(this.firestore, 'sections', id),
@@ -662,7 +573,7 @@ export class WebsiteDataService {
   }
 
   saveThemeSettings(settings: ThemeSettings): Promise<void> {
-    const ownerUid = settings.ownerUid || this.auth.currentUser?.uid || 'global';
+    const ownerUid = settings.ownerUid || this.authService.currentUser?.uid || 'global';
     const id = settings.id && settings.id !== 'global' ? settings.id : ownerUid;
     return setDoc(
       doc(this.firestore, 'themeSettings', id),
@@ -672,7 +583,7 @@ export class WebsiteDataService {
   }
 
   saveFooterSettings(settings: FooterSettings): Promise<void> {
-    const ownerUid = settings.ownerUid || this.auth.currentUser?.uid || 'global';
+    const ownerUid = settings.ownerUid || this.authService.currentUser?.uid || 'global';
     const id = settings.id && settings.id !== 'global' ? settings.id : ownerUid;
     return setDoc(
       doc(this.firestore, 'footerSettings', id),
@@ -682,7 +593,7 @@ export class WebsiteDataService {
   }
 
   saveHeaderSettings(settings: HeaderSettings): Promise<void> {
-    const ownerUid = settings.ownerUid || this.auth.currentUser?.uid || 'global';
+    const ownerUid = settings.ownerUid || this.authService.currentUser?.uid || 'global';
     const id = settings.id && settings.id !== 'global' ? settings.id : ownerUid;
     return setDoc(
       doc(this.firestore, 'headerSettings', id),
@@ -698,7 +609,7 @@ export class WebsiteDataService {
   }
 
   async seedDefaultWebsite(): Promise<void> {
-    const user = this.auth.currentUser;
+    const user = this.authService.currentUser;
     if (user?.uid) {
       await this.seedDefaultWebsiteForUser(user.uid, 'DySi Site');
       return;

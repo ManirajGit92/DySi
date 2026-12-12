@@ -29,8 +29,10 @@ public class ProfileController : ControllerBase
         return Ok(new AuthUserResponseDto
         {
             Id = user.Id,
+            GoogleSubjectId = user.GoogleSubjectId,
             FirebaseUid = user.FirebaseUid,
             Email = user.Email,
+            EmailVerified = user.EmailVerified,
             DisplayName = user.DisplayName,
             Phone = user.Phone,
             PhotoUrl = user.PhotoUrl,
