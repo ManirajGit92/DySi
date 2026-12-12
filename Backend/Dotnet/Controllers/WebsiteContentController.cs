@@ -43,15 +43,34 @@ public class WebsiteContentController : ControllerBase
     [Authorize(Policy = "Admin")]
     public async Task<IActionResult> CreateMenu([FromBody] UpsertWebsiteMenuDto dto, [FromQuery] bool globalScope = false, CancellationToken ct = default)
     {
-        var scopeUid = ResolveWriteScopeUid(globalScope);
+        var isGlobal = globalScope && _currentUser.IsSuperAdmin;
+        var scopeUid = isGlobal ? null : (_currentUser.FirebaseUid ?? _currentUser.UserId?.ToString());
+        var ownerUserId = isGlobal ? null : _currentUser.UserId;
+        var sectionKey = dto.SectionKey.Trim();
+
+        var existing = await _db.WebsiteMenus.FirstOrDefaultAsync(m =>
+            m.SectionKey == sectionKey &&
+            (isGlobal ? (m.OwnerFirebaseUid == null || m.OwnerFirebaseUid == "") : m.OwnerFirebaseUid == scopeUid), ct);
+
+        if (existing != null)
+        {
+            existing.Title = dto.Title.Trim();
+            existing.RouteKey = dto.RouteKey.Trim();
+            existing.SortOrder = dto.SortOrder;
+            existing.IsVisible = dto.IsVisible;
+            existing.UpdatedAt = DateTime.UtcNow;
+            await _db.SaveChangesAsync(ct);
+            return Ok(existing);
+        }
+
         var menu = new WebsiteMenu
         {
             WebsiteId = dto.WebsiteId,
-            OwnerUserId = globalScope && _currentUser.IsSuperAdmin ? null : _currentUser.UserId,
+            OwnerUserId = ownerUserId,
             OwnerFirebaseUid = scopeUid,
             Title = dto.Title.Trim(),
             RouteKey = dto.RouteKey.Trim(),
-            SectionKey = dto.SectionKey.Trim(),
+            SectionKey = sectionKey,
             SortOrder = dto.SortOrder,
             IsVisible = dto.IsVisible,
             CreatedAt = DateTime.UtcNow,
@@ -116,13 +135,47 @@ public class WebsiteContentController : ControllerBase
     [Authorize(Policy = "Admin")]
     public async Task<IActionResult> CreateSection([FromBody] UpsertWebsiteSectionDto dto, [FromQuery] bool globalScope = false, CancellationToken ct = default)
     {
-        var scopeUid = ResolveWriteScopeUid(globalScope);
+        var isGlobal = globalScope && _currentUser.IsSuperAdmin;
+        var scopeUid = isGlobal ? null : (_currentUser.FirebaseUid ?? _currentUser.UserId?.ToString());
+        var ownerUserId = isGlobal ? null : _currentUser.UserId;
+        var sectionKey = dto.SectionKey.Trim();
+
+        var existing = await _db.WebsiteSections.FirstOrDefaultAsync(s =>
+            s.SectionKey == sectionKey &&
+            (isGlobal ? (s.OwnerFirebaseUid == null || s.OwnerFirebaseUid == "") : s.OwnerFirebaseUid == scopeUid), ct);
+
+        if (existing != null)
+        {
+            existing.Title = dto.Title.Trim();
+            existing.Subtitle = dto.Subtitle.Trim();
+            existing.Description = dto.Description;
+            existing.ImageUrl = dto.ImageUrl.Trim();
+            existing.ButtonText = dto.ButtonText.Trim();
+            existing.ButtonLink = dto.ButtonLink.Trim();
+            existing.BackgroundColor = dto.BackgroundColor.Trim();
+            existing.TextColor = dto.TextColor.Trim();
+            existing.FontFamily = dto.FontFamily.Trim();
+            existing.FontSize = dto.FontSize.Trim();
+            existing.LayoutType = dto.LayoutType.Trim();
+            existing.IsDarkSection = dto.IsDarkSection;
+            existing.IsVisible = dto.IsVisible;
+            existing.SortOrder = dto.SortOrder;
+            existing.BgTransparency = dto.BgTransparency;
+            existing.CardsJson = dto.CardsJson;
+            existing.FaqsJson = dto.FaqsJson;
+            existing.GalleryJson = dto.GalleryJson;
+            existing.SlidesJson = dto.SlidesJson;
+            existing.UpdatedAt = DateTime.UtcNow;
+            await _db.SaveChangesAsync(ct);
+            return Ok(existing);
+        }
+
         var section = new WebsiteSection
         {
             WebsiteId = dto.WebsiteId,
-            OwnerUserId = globalScope && _currentUser.IsSuperAdmin ? null : _currentUser.UserId,
+            OwnerUserId = ownerUserId,
             OwnerFirebaseUid = scopeUid,
-            SectionKey = dto.SectionKey.Trim(),
+            SectionKey = sectionKey,
             Title = dto.Title.Trim(),
             Subtitle = dto.Subtitle.Trim(),
             Description = dto.Description,
