@@ -463,19 +463,19 @@ export class U2AssistantComponent implements OnInit, OnDestroy {
 
   private explainCurrentRoute(): string {
     const url = this.router.url.split('?')[0].split('#')[0];
-    if (url.startsWith('/admin')) {
+    if (url.startsWith('/official/admin')) {
       return 'You are in the Dysi Admin Portal where you can manage website sections, products, bookings, analytics, and Agent Configuration in real time.';
     }
-    if (url.startsWith('/profile')) {
+    if (url.startsWith('/official/profile')) {
       return 'You are in My Profile & Project Builder where you can update personal details, manage requirements, track projects, browse templates, and chat with Support.';
     }
-    if (url.startsWith('/bookTicket')) {
+    if (url.startsWith('/official/bookTicket')) {
       return 'You are on the Booking Page where customers select bus seats, travel dates, and packages to confirm a booking.';
     }
-    if (url.startsWith('/services')) {
+    if (url.startsWith('/official/services')) {
       return 'You are viewing the Services page showcasing available offerings and solutions.';
     }
-    if (url.startsWith('/super-admin')) {
+    if (url.startsWith('/official/super-admin')) {
       return 'You are in the Super Admin Portal for managing user roles, admin section permissions, and security audit logs.';
     }
     return 'You are on the Dysi Website homepage. Explore sections like About Us, Services, Team, Feedback, Gallery, and Contact Us—or sign in to customize everything!';
@@ -492,28 +492,28 @@ export class U2AssistantComponent implements OnInit, OnDestroy {
     if (q.includes('book') || q.includes('ticket') || q.includes('bus') || q.includes('seat')) {
       return {
         text: 'You can select seats, choose your bus type, and confirm your trip on the Booking Page.',
-        route: '/bookTicket',
+        route: '/official/bookTicket',
         actionLabel: 'Open Booking Page',
       };
     }
     if (q.includes('profile') || q.includes('template') || q.includes('requirement') || q.includes('project')) {
       return {
         text: 'You can manage your profile, requirements, projects, templates, and support tickets in My Profile.',
-        route: '/profile',
+        route: '/official/profile',
         actionLabel: 'Open My Profile',
       };
     }
     if (q.includes('admin') || q.includes('dashboard') || q.includes('setting')) {
       return {
         text: 'Admins can customize sections, products, bookings, and themes in the Admin Portal.',
-        route: '/admin',
+        route: '/official/admin',
         actionLabel: 'Open Admin Portal',
       };
     }
     if (q.includes('service') || q.includes('product')) {
       return {
         text: 'Explore our digital services and product catalog on the Services page.',
-        route: '/services',
+        route: '/official/services',
         actionLabel: 'View Services',
       };
     }

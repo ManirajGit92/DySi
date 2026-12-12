@@ -19,7 +19,7 @@ export interface GymNavItem {
     <aside class="gym-sidebar" [class.is-open]="mobileOpen" [class.is-collapsed]="collapsed">
       <!-- Brand -->
       <div class="gs-brand">
-        <a routerLink="/gym" class="gs-brand-link" (click)="closeMobile.emit()">
+        <a routerLink="/official/gym" class="gs-brand-link" (click)="closeMobile.emit()">
           <span class="gs-logo">
             <i class="fa-solid fa-dumbbell"></i>
           </span>
@@ -226,18 +226,18 @@ export class GymSidebarComponent {
   readonly profile = this.gymData.profile;
 
   readonly navItems: GymNavItem[] = [
-    { label: 'Dashboard', route: '/gym', icon: 'fa-solid fa-house', exact: true },
-    { label: 'My Plan', route: '/gym/my-plan', icon: 'fa-regular fa-clipboard' },
-    { label: 'Workouts', route: '/gym/workouts', icon: 'fa-solid fa-dumbbell' },
-    { label: 'Progress & Metrics', route: '/gym/progress', icon: 'fa-solid fa-chart-column' },
-    { label: 'Nutrition & Diet', route: '/gym/nutrition', icon: 'fa-solid fa-utensils' },
-    { label: 'Body Composition', route: '/gym/body-composition', icon: 'fa-regular fa-user' },
-    { label: 'Goals', route: '/gym/goals', icon: 'fa-solid fa-bullseye' },
-    { label: 'Attendance', route: '/gym/attendance', icon: 'fa-regular fa-calendar-check' },
-    { label: 'Bookings', route: '/gym/bookings', icon: 'fa-regular fa-calendar-plus' },
-    { label: 'Payments', route: '/gym/payments', icon: 'fa-regular fa-credit-card' },
-    { label: 'Reports', route: '/gym/reports', icon: 'fa-regular fa-file-lines' },
-    { label: 'Settings', route: '/gym/settings', icon: 'fa-solid fa-gear' },
+    { label: 'Dashboard', route: '/official/gym', icon: 'fa-solid fa-house', exact: true },
+    { label: 'My Plan', route: '/official/gym/my-plan', icon: 'fa-regular fa-clipboard' },
+    { label: 'Workouts', route: '/official/gym/workouts', icon: 'fa-solid fa-dumbbell' },
+    { label: 'Progress & Metrics', route: '/official/gym/progress', icon: 'fa-solid fa-chart-column' },
+    { label: 'Nutrition & Diet', route: '/official/gym/nutrition', icon: 'fa-solid fa-utensils' },
+    { label: 'Body Composition', route: '/official/gym/body-composition', icon: 'fa-regular fa-user' },
+    { label: 'Goals', route: '/official/gym/goals', icon: 'fa-solid fa-bullseye' },
+    { label: 'Attendance', route: '/official/gym/attendance', icon: 'fa-regular fa-calendar-check' },
+    { label: 'Bookings', route: '/official/gym/bookings', icon: 'fa-regular fa-calendar-plus' },
+    { label: 'Payments', route: '/official/gym/payments', icon: 'fa-regular fa-credit-card' },
+    { label: 'Reports', route: '/official/gym/reports', icon: 'fa-regular fa-file-lines' },
+    { label: 'Settings', route: '/official/gym/settings', icon: 'fa-solid fa-gear' },
   ];
 
   getInitials(name: string): string {

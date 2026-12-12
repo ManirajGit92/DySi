@@ -14,7 +14,7 @@ export const superAdminGuard: CanActivateFn = () => {
     take(1),
     switchMap((user) => {
       if (!user) {
-        void router.navigate(['/admin']);
+        void router.navigate(['/official/admin']);
         return of(false);
       }
       return authService.isSuperAdmin$.pipe(
@@ -23,7 +23,7 @@ export const superAdminGuard: CanActivateFn = () => {
           if (isSuper) {
             return true;
           }
-          void router.navigate(['/']);
+          void router.navigate(['/official']);
           return false;
         }),
       );

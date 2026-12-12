@@ -79,10 +79,10 @@ import { GymDataService } from '../../services/gym-data.service';
                 <strong>{{ profile().fullName }}</strong>
                 <span>{{ profile().email }}</span>
               </div>
-              <a routerLink="/gym/settings" class="gh-dd-item" (click)="showMenu.set(false)">
+              <a routerLink="/official/gym/settings" class="gh-dd-item" (click)="showMenu.set(false)">
                 <i class="fa-solid fa-sliders"></i> Profile Settings
               </a>
-              <a routerLink="/gym/my-plan" class="gh-dd-item" (click)="showMenu.set(false)">
+              <a routerLink="/official/gym/my-plan" class="gh-dd-item" (click)="showMenu.set(false)">
                 <i class="fa-regular fa-id-badge"></i> My Membership Plan
               </a>
               <a routerLink="/" class="gh-dd-item" (click)="showMenu.set(false)">

@@ -63,7 +63,7 @@ import { DynamicSectionComponent } from '../../shared/dynamic-section/dynamic-se
             <p class="section__lead">
               Sign in to the admin panel and seed or create website sections to render the page dynamically.
             </p>
-            <a class="btn btn--primary" routerLink="/admin">Open Admin Panel</a>
+            <a class="btn btn--primary" routerLink="/official/admin">Open Admin Panel</a>
           </div>
         </section>
       }

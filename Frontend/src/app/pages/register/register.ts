@@ -71,7 +71,7 @@ export class RegisterComponent implements OnInit {
         // Check if user already has a site
         this.websiteData.getUserSite(user.uid).then((site) => {
           if (site) {
-            void this.router.navigate(['/admin']);
+            void this.router.navigate(['/official/admin']);
           }
         });
       }
@@ -250,7 +250,7 @@ export class RegisterComponent implements OnInit {
 
       // 3. Redirect to Admin Dashboard
       this.isLoading.set(false);
-      void this.router.navigate(['/admin']);
+      void this.router.navigate(['/official/admin']);
     } catch (err: any) {
       this.isLoading.set(false);
       console.error('Registration failed:', err);

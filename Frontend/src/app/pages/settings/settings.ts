@@ -205,7 +205,7 @@ export class Settings {
     try {
       const isSuper = await firstValueFrom(this.websiteData.isSuperAdmin$);
       if (isSuper) {
-        void this.router.navigate(['/super-admin']);
+        void this.router.navigate(['/official/super-admin']);
         return;
       }
       const isAdmin = await firstValueFrom(this.websiteData.isAdmin$);

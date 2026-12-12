@@ -165,7 +165,7 @@ export class AuthService {
     const safeReturn =
       pkce.returnUrl && pkce.returnUrl.startsWith('/') && !pkce.returnUrl.startsWith('/auth/')
         ? pkce.returnUrl
-        : '/admin';
+        : '/official/admin';
     return safeReturn;
   }
 

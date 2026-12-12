@@ -31,7 +31,7 @@ import { GymSidebarComponent } from '../gym-sidebar/gym-sidebar';
         <!-- Breadcrumbs & Sync Banner -->
         <div class="gym-subbar">
           <nav class="gym-breadcrumbs" aria-label="Breadcrumb">
-            <a routerLink="/gym">Dysi Gym</a>
+            <a routerLink="/official/gym">Dysi Gym</a>
             @if (!isDashboard()) {
               <i class="fa-solid fa-chevron-right"></i>
               <span>{{ pageTitle() }}</span>

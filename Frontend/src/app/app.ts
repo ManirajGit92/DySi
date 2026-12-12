@@ -13,7 +13,12 @@ import {
 } from './core/services/website-data.service';
 import { U2AssistantComponent } from './shared/u2-assistant/u2-assistant';
 
-const SHARED_HEADER_ROUTES = new Set(['/services', '/bookTicket', '/add-feedback', '/test']);
+const SHARED_HEADER_ROUTES = new Set([
+  '/official/services',
+  '/official/bookTicket',
+  '/official/add-feedback',
+  '/official/test',
+]);
 
 @Component({
   selector: 'app-root',

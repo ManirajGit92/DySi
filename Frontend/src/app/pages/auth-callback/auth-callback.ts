@@ -21,7 +21,7 @@ import { AuthService } from '../../core/services/auth.service';
             <button type="button" class="btn btn--primary" (click)="retrySignIn()">
               Try Again with Google
             </button>
-            <a routerLink="/" class="btn btn--secondary">Return Home</a>
+            <a routerLink="/official" class="btn btn--secondary">Return Home</a>
           </div>
         } @else {
           <div class="auth-callback-spinner" aria-label="Signing in"></div>
@@ -128,7 +128,7 @@ export class AuthCallbackComponent implements OnInit {
   async retrySignIn(): Promise<void> {
     this.errorMessage.set('');
     try {
-      await this.authService.startGoogleSignIn('/admin');
+      await this.authService.startGoogleSignIn('/official/admin');
     } catch (err: any) {
       this.errorMessage.set(err?.message || 'Could not start Google Sign-In.');
     }

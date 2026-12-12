@@ -74,7 +74,7 @@ import { MultiTenantWebsiteService } from '../../core/services/multi-tenant-webs
             <a class="btn btn--secondary" [routerLink]="['/', site.websiteSlug]" target="_blank">
               <i class="fa-solid fa-arrow-up-right-from-square"></i> View Live Site
             </a>
-            <a class="btn btn--secondary" routerLink="/admin">Content Editor</a>
+            <a class="btn btn--secondary" routerLink="/official/admin">Content Editor</a>
             <button type="button" class="btn btn--primary" (click)="signOut()">Sign Out</button>
           </div>
         </header>
