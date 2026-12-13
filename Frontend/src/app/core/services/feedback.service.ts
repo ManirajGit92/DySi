@@ -1,5 +1,4 @@
 import { Injectable, inject } from '@angular/core';
-import { Auth, signInAnonymously } from '@angular/fire/auth';
 import {
   Firestore,
   addDoc,
@@ -16,13 +15,14 @@ import {
 } from '@angular/fire/firestore';
 import { Observable, catchError, map, of } from 'rxjs';
 import { FeedbackQuestion, FeedbackResponse } from '../models/feedback.models';
+import { AuthService } from './auth.service';
 
 @Injectable({
   providedIn: 'root',
 })
 export class FeedbackService {
   private readonly firestore = inject(Firestore);
-  private readonly auth = inject(Auth);
+  private readonly authService = inject(AuthService);
 
   /**
    * Fetches all feedback questions sorted by order index.
@@ -69,25 +69,15 @@ export class FeedbackService {
    * 'anonymous' label for anonymous/guest sessions.
    */
   async ensureAuthenticatedUser(): Promise<{ uid: string; email: string }> {
-    const currentUser = this.auth.currentUser;
+    const currentUser = this.authService.currentUser;
     if (currentUser) {
       return {
         uid: currentUser.uid,
         email: currentUser.email || 'anonymous',
       };
     }
-    // Sign in anonymously for guest users
-    try {
-      const credential = await signInAnonymously(this.auth);
-      return {
-        uid: credential.user.uid,
-        email: 'anonymous',
-      };
-    } catch (err) {
-      console.error('Anonymous auth failed, fallback to session UUID', err);
-      const fallbackId = 'anonymous-' + crypto.randomUUID();
-      return { uid: fallbackId, email: 'anonymous' };
-    }
+    const fallbackId = 'anonymous-' + crypto.randomUUID();
+    return { uid: fallbackId, email: 'anonymous' };
   }
 
   /**

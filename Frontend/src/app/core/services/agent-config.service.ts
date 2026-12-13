@@ -1,7 +1,8 @@
+import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { Firestore, doc, docData, serverTimestamp, setDoc } from '@angular/fire/firestore';
-import { Observable, catchError, map, of, shareReplay, startWith } from 'rxjs';
+import { BehaviorSubject, Observable, catchError, firstValueFrom, map, of, shareReplay, startWith, switchMap } from 'rxjs';
 
+import { environment } from '../../../environments/environment';
 import {
   AgentConfig,
   DEFAULT_AGENT_CONFIG,
@@ -11,32 +12,43 @@ import { WebsiteDataService } from './website-data.service';
 
 @Injectable({ providedIn: 'root' })
 export class AgentConfigService {
-  private readonly firestore = inject(Firestore);
+  private readonly http = inject(HttpClient);
   private readonly websiteData = inject(WebsiteDataService);
+  private readonly endpoint = `${environment.apiBaseUrl}/agent-config`;
+  private readonly refreshSubject = new BehaviorSubject<number>(0);
 
-  readonly agentConfig$: Observable<AgentConfig> = docData(
-    doc(this.firestore, 'agent_config', 'global'),
-  ).pipe(
-    map((data) => mergeAgentConfig(data as Partial<AgentConfig> | undefined)),
-    catchError((err) => {
-      console.error('Failed to stream agent_config:', err);
-      return of(mergeAgentConfig(DEFAULT_AGENT_CONFIG));
-    }),
+  readonly agentConfig$: Observable<AgentConfig> = this.refreshSubject.pipe(
+    switchMap(() =>
+      this.http.get<{ configJson?: string }>(`${this.endpoint}`).pipe(
+        map((res) => {
+          if (!res?.configJson) return mergeAgentConfig(DEFAULT_AGENT_CONFIG);
+          try {
+            return mergeAgentConfig(JSON.parse(res.configJson) as Partial<AgentConfig>);
+          } catch {
+            return mergeAgentConfig(DEFAULT_AGENT_CONFIG);
+          }
+        }),
+        catchError((err) => {
+          console.error('Failed to load agent_config from API:', err);
+          return of(mergeAgentConfig(DEFAULT_AGENT_CONFIG));
+        }),
+      ),
+    ),
     startWith(mergeAgentConfig(DEFAULT_AGENT_CONFIG)),
     shareReplay(1),
   );
 
+  refresh(): void {
+    this.refreshSubject.next(this.refreshSubject.value + 1);
+  }
+
   async saveAgentConfig(config: AgentConfig): Promise<void> {
-    const ref = doc(this.firestore, 'agent_config', 'global');
-    await setDoc(
-      ref,
-      {
-        ...config,
-        id: 'global',
-        updatedAt: serverTimestamp(),
-      },
-      { merge: true },
+    await firstValueFrom(
+      this.http.put(this.endpoint, {
+        configJson: JSON.stringify(config),
+      }),
     );
+    this.refresh();
   }
 
   async uploadFile(file: File): Promise<string> {

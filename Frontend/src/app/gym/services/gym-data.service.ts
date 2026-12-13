@@ -1,7 +1,7 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
-import { Auth, signOut } from '@angular/fire/auth';
 import { Firestore, doc, getDoc, serverTimestamp, setDoc } from '@angular/fire/firestore';
 
+import { AuthService } from '../../core/services/auth.service';
 import { WebsiteDataService } from '../../core/services/website-data.service';
 import { GymMemberProfile, HealthLifestyleSnapshot } from '../models/gym-member.model';
 import { GymMembershipPlan } from '../models/gym-plan.model';
@@ -10,7 +10,7 @@ import { GymWorkspaceData, createInitialGymSeedData } from './gym-mock-data';
 @Injectable({ providedIn: 'root' })
 export class GymDataService {
   private readonly firestore = inject(Firestore);
-  private readonly auth = inject(Auth);
+  private readonly authService = inject(AuthService);
   private readonly websiteData = inject(WebsiteDataService);
 
   private readonly state = signal<GymWorkspaceData>(createInitialGymSeedData());
@@ -165,6 +165,6 @@ export class GymDataService {
   }
 
   async logout(): Promise<void> {
-    await signOut(this.auth);
+    await this.authService.logout();
   }
 }

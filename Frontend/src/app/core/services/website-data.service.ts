@@ -1,18 +1,5 @@
+import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import {
-  Auth,
-  GoogleAuthProvider,
-  User,
-  authState,
-  createUserWithEmailAndPassword,
-  signInWithEmailAndPassword,
-  signInWithPopup,
-  signOut,
-  sendPasswordResetEmail,
-  updatePassword,
-  reauthenticateWithCredential,
-  EmailAuthProvider,
-} from '@angular/fire/auth';
 import {
   Firestore,
   collection,
@@ -28,7 +15,9 @@ import {
   where,
 } from '@angular/fire/firestore';
 import { Storage, getDownloadURL, ref, uploadBytes } from '@angular/fire/storage';
-import { Observable, BehaviorSubject, catchError, combineLatest, map, of, startWith, switchMap, tap } from 'rxjs';
+import { Observable, BehaviorSubject, catchError, combineLatest, firstValueFrom, map, of, shareReplay, startWith, switchMap } from 'rxjs';
+
+import { environment } from '../../../environments/environment';
 
 import {
   FooterSettings,
@@ -38,16 +27,29 @@ import {
   WebsiteSection,
 } from '../models/website.models';
 import { UserProfile, SiteConfig } from '../models/tenant.models';
+import { AuthUser } from '../models/auth.models';
+import { AuthService } from './auth.service';
 import { TenantResolverService } from './tenant-resolver.service';
 
 @Injectable({ providedIn: 'root' })
 export class WebsiteDataService {
+  private readonly http = inject(HttpClient);
   private readonly firestore = inject(Firestore);
-  private readonly auth = inject(Auth);
+  private readonly authService = inject(AuthService);
   private readonly storage = inject(Storage);
   private readonly tenantResolver = inject(TenantResolverService);
 
-  readonly user$: Observable<User | null> = authState(this.auth);
+  private readonly cmsBaseUrl = `${environment.apiBaseUrl}/cms`;
+  private readonly mediaBaseUrl = `${environment.apiBaseUrl}/media`;
+  private readonly cmsRefreshSubject = new BehaviorSubject<number>(0);
+  private menusModifiedInSession = false;
+  private sectionsModifiedInSession = false;
+
+  refreshCms(): void {
+    this.cmsRefreshSubject.next(this.cmsRefreshSubject.value + 1);
+  }
+
+  readonly user$: Observable<AuthUser | null> = this.authService.user$;
 
   readonly activeOwnerUid$: Observable<string | null> = combineLatest([
     this.user$.pipe(map((u) => u?.uid || null)),
@@ -56,61 +58,13 @@ export class WebsiteDataService {
     map(([authUid, publicOwnerUid]) => publicOwnerUid || authUid || null)
   );
 
-  private readonly authInitialized = new BehaviorSubject<boolean>(false);
-  readonly authInitialized$ = this.authInitialized.asObservable();
+  readonly authInitialized$ = this.authService.authInitialized$;
 
-  readonly isRestricted$: Observable<boolean> = this.user$.pipe(
-    switchMap((user) => {
-      const email = user?.email;
-      if (!email) return of(false);
-      const docRef = doc(this.firestore, 'restricted_users', email);
-      return docData(docRef).pipe(
-        map((data) => !!data),
-        catchError(() => of(false))
-      );
-    })
-  );
+  readonly isRestricted$: Observable<boolean> = this.authService.isRestricted$;
 
-  readonly isSuperAdmin$: Observable<boolean> = this.user$.pipe(
-    switchMap((user) => {
-      const email = user?.email;
-      if (!email) return of(false);
-      return this.isRestricted$.pipe(
-        switchMap((isRestricted) => {
-          if (isRestricted) return of(false);
-          if (email === 'manirajmca.ac@gmail.com') return of(true);
-          const docRef = doc(this.firestore, 'super_admin', email);
-          return docData(docRef).pipe(
-            map((data) => !!data),
-            catchError(() => of(false))
-          );
-        })
-      );
-    })
-  );
+  readonly isSuperAdmin$: Observable<boolean> = this.authService.isSuperAdmin$;
 
-  readonly isAdmin$: Observable<boolean> = this.user$.pipe(
-    switchMap((user) => {
-      const email = user?.email;
-      if (!email) return of(false);
-      return this.isRestricted$.pipe(
-        switchMap((isRestricted) => {
-          if (isRestricted) return of(false);
-          if (email === 'manirajmca.ac@gmail.com') return of(true);
-          return this.isSuperAdmin$.pipe(
-            switchMap((isSuperAdmin) => {
-              if (isSuperAdmin) return of(true);
-              const docRef = doc(this.firestore, 'admins', email);
-              return docData(docRef).pipe(
-                map((data) => !!data),
-                catchError(() => of(false))
-              );
-            })
-          );
-        })
-      );
-    })
-  );
+  readonly isAdmin$: Observable<boolean> = this.authService.isAdmin$;
 
   // Real-time lists for Super Admin page
   readonly allUsers$ = collectionData(collection(this.firestore, 'users'), { idField: 'id' }) as Observable<any[]>;
@@ -226,30 +180,7 @@ export class WebsiteDataService {
     })
   );
 
-  constructor() {
-    this.user$.subscribe(async (user) => {
-      this.authInitialized.next(true);
-      if (user && user.email) {
-        try {
-          const userRef = doc(this.firestore, 'users', user.uid);
-          await setDoc(
-            userRef,
-            {
-              uid: user.uid,
-              email: user.email,
-              displayName: user.displayName || '',
-              photoURL: user.photoURL || '',
-              lastLogin: serverTimestamp(),
-              providerId: user.providerData[0]?.providerId || 'password',
-            },
-            { merge: true }
-          );
-        } catch (error) {
-          console.error('Error synchronizing user data to Firestore:', error);
-        }
-      }
-    });
-  }
+  constructor() {}
 
   async grantAdmin(email: string, performedBy: string): Promise<void> {
     const adminRef = doc(this.firestore, 'admins', email);
@@ -348,22 +279,28 @@ export class WebsiteDataService {
 
   readonly allSites$ = collectionData(collection(this.firestore, 'sites'), { idField: 'id' }) as Observable<SiteConfig[]>;
 
-  readonly allMenus$ = this.activeOwnerUid$.pipe(
-    switchMap((ownerUid) => {
-      if (!ownerUid) {
-        return collectionData(query(collection(this.firestore, 'menus'), orderBy('order')), { idField: 'id' }) as Observable<MenuItem[]>;
-      }
-      const q = query(collection(this.firestore, 'menus'), where('ownerUid', '==', ownerUid), orderBy('order'));
-      return collectionData(q, { idField: 'id' }).pipe(
-        switchMap((items) => {
-          if (!items || items.length === 0) {
-            return collectionData(query(collection(this.firestore, 'menus'), orderBy('order')), { idField: 'id' }) as Observable<MenuItem[]>;
-          }
-          return of(items as MenuItem[]);
-        }),
-        catchError(() => of(defaultMenus))
-      );
-    })
+  readonly allMenus$: Observable<MenuItem[]> = this.cmsRefreshSubject.pipe(
+    switchMap(() =>
+      this.http.get<any[]>(`${this.cmsBaseUrl}/menus?includeHidden=true`).pipe(
+        map((items) =>
+          items.length
+            ? items.map((m) => ({
+                id: String(m.id),
+                ownerUid: m.ownerFirebaseUid ?? undefined,
+                title: m.title,
+                routeKey: m.routeKey,
+                sectionId: m.sectionKey,
+                order: m.sortOrder,
+                isVisible: m.isVisible,
+              }))
+            : this.menusModifiedInSession
+              ? []
+              : defaultMenus,
+        ),
+        catchError(() => of(this.menusModifiedInSession ? [] : defaultMenus)),
+      ),
+    ),
+    shareReplay(1),
   );
 
   readonly menus$ = this.allMenus$.pipe(
@@ -371,22 +308,43 @@ export class WebsiteDataService {
     catchError(() => of(defaultMenus))
   );
 
-  readonly allSections$ = this.activeOwnerUid$.pipe(
-    switchMap((ownerUid) => {
-      if (!ownerUid) {
-        return collectionData(query(collection(this.firestore, 'sections'), orderBy('order')), { idField: 'id' }) as Observable<WebsiteSection[]>;
-      }
-      const q = query(collection(this.firestore, 'sections'), where('ownerUid', '==', ownerUid), orderBy('order'));
-      return collectionData(q, { idField: 'id' }).pipe(
-        switchMap((items) => {
-          if (!items || items.length === 0) {
-            return collectionData(query(collection(this.firestore, 'sections'), orderBy('order')), { idField: 'id' }) as Observable<WebsiteSection[]>;
-          }
-          return of(items as WebsiteSection[]);
-        }),
-        catchError(() => of(defaultSections))
-      );
-    })
+  readonly allSections$: Observable<WebsiteSection[]> = this.cmsRefreshSubject.pipe(
+    switchMap(() =>
+      this.http.get<any[]>(`${this.cmsBaseUrl}/sections?includeHidden=true`).pipe(
+        map((items) =>
+          items.length
+            ? items.map((s) => ({
+                id: String(s.id),
+                ownerUid: s.ownerFirebaseUid ?? undefined,
+                sectionId: s.sectionKey,
+                title: s.title || '',
+                subtitle: s.subtitle || '',
+                description: s.description || '',
+                imageUrl: s.imageUrl || '',
+                buttonText: s.buttonText || '',
+                buttonLink: s.buttonLink || '',
+                backgroundColor: s.backgroundColor || '',
+                textColor: s.textColor || '',
+                fontFamily: s.fontFamily || 'Inter',
+                fontSize: s.fontSize || '16px',
+                layoutType: s.layoutType || 'default',
+                isDarkSection: Boolean(s.isDarkSection),
+                isVisible: s.isVisible !== false,
+                order: Number(s.sortOrder) || 0,
+                bgTransparency: s.bgTransparency ?? undefined,
+                cards: this.safeParseJson(s.cardsJson, []),
+                faqs: this.safeParseJson(s.faqsJson, []),
+                gallery: this.safeParseJson(s.galleryJson, []),
+                slides: this.safeParseJson(s.slidesJson, []),
+              }))
+            : this.sectionsModifiedInSession
+              ? []
+              : defaultSections,
+        ),
+        catchError(() => of(this.sectionsModifiedInSession ? [] : defaultSections)),
+      ),
+    ),
+    shareReplay(1),
   );
 
   readonly sections$ = this.allSections$.pipe(
@@ -398,103 +356,76 @@ export class WebsiteDataService {
     catchError(() => of(defaultSections))
   );
 
-  readonly themeSettingsDocs$ = this.activeOwnerUid$.pipe(
-    switchMap((ownerUid) => {
-      if (!ownerUid) {
-        return collectionData(collection(this.firestore, 'themeSettings'), { idField: 'id' }) as Observable<ThemeSettings[]>;
-      }
-      const q = query(collection(this.firestore, 'themeSettings'), where('ownerUid', '==', ownerUid));
-      return collectionData(q, { idField: 'id' }).pipe(
-        switchMap((docs) => {
-          if (!docs || docs.length === 0) {
-            return collectionData(collection(this.firestore, 'themeSettings'), { idField: 'id' }) as Observable<ThemeSettings[]>;
-          }
-          return of(docs as ThemeSettings[]);
-        })
-      );
-    })
+  private readonly cmsSettings$ = this.cmsRefreshSubject.pipe(
+    switchMap(() =>
+      this.http.get<any>(`${this.cmsBaseUrl}/settings`).pipe(
+        catchError(() => of(null)),
+      ),
+    ),
+    shareReplay(1),
   );
 
-  readonly themeSettings$ = this.themeSettingsDocs$.pipe(
-    map((items) => items[0] ?? defaultThemeSettings),
+  readonly themeSettings$: Observable<ThemeSettings> = this.cmsSettings$.pipe(
+    map((doc) => ({
+      ...defaultThemeSettings,
+      ...this.safeParseJson<Partial<ThemeSettings>>(doc?.themeSettingsJson, {}),
+    })),
     startWith(defaultThemeSettings),
-    catchError(() => of(defaultThemeSettings))
+    catchError(() => of(defaultThemeSettings)),
   );
 
-  readonly footerSettingsDocs$ = this.activeOwnerUid$.pipe(
-    switchMap((ownerUid) => {
-      if (!ownerUid) {
-        return collectionData(collection(this.firestore, 'footerSettings'), { idField: 'id' }) as Observable<FooterSettings[]>;
-      }
-      const q = query(collection(this.firestore, 'footerSettings'), where('ownerUid', '==', ownerUid));
-      return collectionData(q, { idField: 'id' }).pipe(
-        switchMap((docs) => {
-          if (!docs || docs.length === 0) {
-            return collectionData(collection(this.firestore, 'footerSettings'), { idField: 'id' }) as Observable<FooterSettings[]>;
-          }
-          return of(docs as FooterSettings[]);
-        })
-      );
-    })
-  );
-
-  readonly footerSettings$ = this.footerSettingsDocs$.pipe(
-    map((items) => items[0] ?? defaultFooterSettings),
+  readonly footerSettings$: Observable<FooterSettings> = this.cmsSettings$.pipe(
+    map((doc) => ({
+      ...defaultFooterSettings,
+      ...this.safeParseJson<Partial<FooterSettings>>(doc?.footerSettingsJson, {}),
+    })),
     startWith(defaultFooterSettings),
-    catchError(() => of(defaultFooterSettings))
+    catchError(() => of(defaultFooterSettings)),
   );
 
-  readonly headerSettingsDocs$ = this.activeOwnerUid$.pipe(
-    switchMap((ownerUid) => {
-      if (!ownerUid) {
-        return collectionData(collection(this.firestore, 'headerSettings'), { idField: 'id' }) as Observable<HeaderSettings[]>;
-      }
-      const q = query(collection(this.firestore, 'headerSettings'), where('ownerUid', '==', ownerUid));
-      return collectionData(q, { idField: 'id' }).pipe(
-        switchMap((docs) => {
-          if (!docs || docs.length === 0) {
-            return collectionData(collection(this.firestore, 'headerSettings'), { idField: 'id' }) as Observable<HeaderSettings[]>;
-          }
-          return of(docs as HeaderSettings[]);
-        })
-      );
-    })
-  );
-
-  readonly headerSettings$ = this.headerSettingsDocs$.pipe(
-    map((items) => items[0] ?? defaultHeaderSettings),
+  readonly headerSettings$: Observable<HeaderSettings> = this.cmsSettings$.pipe(
+    map((doc) => ({
+      ...defaultHeaderSettings,
+      ...this.safeParseJson<Partial<HeaderSettings>>(doc?.headerSettingsJson, {}),
+    })),
     startWith(defaultHeaderSettings),
-    catchError(() => of(defaultHeaderSettings))
+    catchError(() => of(defaultHeaderSettings)),
   );
 
-  signInWithGoogle(): Promise<unknown> {
-    return signInWithPopup(this.auth, new GoogleAuthProvider());
+  readonly themeSettingsDocs$: Observable<ThemeSettings[]> = this.themeSettings$.pipe(
+    map((s) => [s]),
+  );
+
+  readonly footerSettingsDocs$: Observable<FooterSettings[]> = this.footerSettings$.pipe(
+    map((s) => [s]),
+  );
+
+  readonly headerSettingsDocs$: Observable<HeaderSettings[]> = this.headerSettings$.pipe(
+    map((s) => [s]),
+  );
+
+  signInWithGoogle(returnUrl?: string): Promise<void> {
+    return this.authService.startGoogleSignIn(returnUrl);
   }
 
-  signInWithEmail(email: string, password: string): Promise<unknown> {
-    return signInWithEmailAndPassword(this.auth, email, password);
+  signInWithEmail(_email: string, _password: string): Promise<unknown> {
+    return Promise.reject(new Error('Please use Continue with Google to sign in.'));
   }
 
-  registerWithEmail(email: string, password: string): Promise<unknown> {
-    return createUserWithEmailAndPassword(this.auth, email, password);
+  registerWithEmail(_email: string, _password: string): Promise<unknown> {
+    return Promise.reject(new Error('Please use Continue with Google to create your account.'));
   }
 
-  sendPasswordReset(email: string): Promise<void> {
-    return sendPasswordResetEmail(this.auth, email);
+  sendPasswordReset(_email: string): Promise<void> {
+    return Promise.reject(new Error('Password reset is managed through your Google account.'));
   }
 
-  async changePassword(currentPassword: string, newPassword: string): Promise<void> {
-    const user = this.auth.currentUser;
-    if (!user || !user.email) {
-      throw new Error('No authenticated user found.');
-    }
-    const credential = EmailAuthProvider.credential(user.email, currentPassword);
-    await reauthenticateWithCredential(user, credential);
-    await updatePassword(user, newPassword);
+  async changePassword(_currentPassword: string, _newPassword: string): Promise<void> {
+    throw new Error('Password management is handled through your Google account.');
   }
 
   signOut(): Promise<void> {
-    return signOut(this.auth);
+    return this.authService.logout();
   }
 
   async getUserSite(uid: string): Promise<SiteConfig | null> {
@@ -631,93 +562,268 @@ export class WebsiteDataService {
     await setDoc(siteRef, updates, { merge: true });
   }
 
-  upsertMenu(menu: MenuItem): Promise<void> {
-    const ownerUid = menu.ownerUid || this.auth.currentUser?.uid || '';
-    const id = menu.id || (ownerUid ? `${ownerUid}_${menu.sectionId || crypto.randomUUID()}` : crypto.randomUUID());
-    return setDoc(doc(this.firestore, 'menus', id), { ...menu, id, ownerUid }, { merge: true });
+  async upsertMenu(menu: MenuItem): Promise<void> {
+    const payload = {
+      title: menu.title,
+      routeKey: menu.routeKey || menu.sectionId,
+      sectionKey: menu.sectionId,
+      sortOrder: Number(menu.order) || 0,
+      isVisible: menu.isVisible !== false,
+    };
+    const numericId = menu.id && /^\d+$/.test(menu.id) ? Number(menu.id) : null;
+    if (numericId) {
+      await firstValueFrom(this.http.put(`${this.cmsBaseUrl}/menus/${numericId}`, payload));
+    } else {
+      const scopeQuery = this.authService.currentUser?.isSuperAdmin ? '?globalScope=true' : '';
+      await firstValueFrom(this.http.post(`${this.cmsBaseUrl}/menus${scopeQuery}`, payload));
+    }
+    this.refreshCms();
   }
 
-  deleteMenu(id: string): Promise<void> {
-    return deleteDoc(doc(this.firestore, 'menus', id));
+  async deleteMenu(id: string): Promise<void> {
+    this.menusModifiedInSession = true;
+    if (/^\d+$/.test(id)) {
+      await firstValueFrom(this.http.delete(`${this.cmsBaseUrl}/menus/${id}`));
+    } else {
+      // Deleting a fallback default menu before SQL menus were initialized:
+      // persist the remaining default menus so the deleted one is removed permanently.
+      const remaining = defaultMenus.filter((m) => m.id !== id && m.sectionId !== id);
+      const scopeQuery = this.authService.currentUser?.isSuperAdmin ? '?globalScope=true' : '';
+      for (const menu of remaining) {
+        await firstValueFrom(
+          this.http.post(`${this.cmsBaseUrl}/menus${scopeQuery}`, {
+            title: menu.title,
+            routeKey: menu.routeKey || menu.sectionId,
+            sectionKey: menu.sectionId,
+            sortOrder: Number(menu.order) || 0,
+            isVisible: menu.isVisible !== false,
+          }),
+        );
+      }
+    }
+    this.refreshCms();
   }
 
-  upsertSection(section: WebsiteSection): Promise<void> {
-    const ownerUid = section.ownerUid || this.auth.currentUser?.uid || '';
-    const id = section.id || (ownerUid ? `${ownerUid}_${section.sectionId || crypto.randomUUID()}` : crypto.randomUUID());
-    return setDoc(
-      doc(this.firestore, 'sections', id),
-      {
-        ...section,
-        id,
-        ownerUid,
-        updatedDate: serverTimestamp(),
-        createdDate: section.createdDate ?? serverTimestamp(),
-      },
-      { merge: true },
+  async upsertSection(section: WebsiteSection): Promise<void> {
+    const payload = {
+      sectionKey: section.sectionId || section.id || 'section',
+      title: section.title || '',
+      subtitle: section.subtitle || '',
+      description: section.description || '',
+      imageUrl: section.imageUrl || '',
+      buttonText: section.buttonText || '',
+      buttonLink: section.buttonLink || '',
+      backgroundColor: section.backgroundColor || '',
+      textColor: section.textColor || '',
+      fontFamily: section.fontFamily || 'Inter',
+      fontSize: section.fontSize || '16px',
+      layoutType: section.layoutType || 'default',
+      isDarkSection: Boolean(section.isDarkSection),
+      isVisible: section.isVisible !== false,
+      sortOrder: Number(section.order) || 0,
+      bgTransparency: section.bgTransparency ?? null,
+      cardsJson: JSON.stringify(section.cards || []),
+      faqsJson: JSON.stringify(section.faqs || []),
+      galleryJson: JSON.stringify(section.gallery || []),
+      slidesJson: JSON.stringify(section.slides || []),
+    };
+    const numericId = section.id && /^\d+$/.test(section.id) ? Number(section.id) : null;
+    if (numericId) {
+      await firstValueFrom(this.http.put(`${this.cmsBaseUrl}/sections/${numericId}`, payload));
+    } else {
+      const scopeQuery = this.authService.currentUser?.isSuperAdmin ? '?globalScope=true' : '';
+      await firstValueFrom(this.http.post(`${this.cmsBaseUrl}/sections${scopeQuery}`, payload));
+    }
+    this.refreshCms();
+  }
+
+  async deleteSection(id: string): Promise<void> {
+    this.sectionsModifiedInSession = true;
+    if (/^\d+$/.test(id)) {
+      await firstValueFrom(this.http.delete(`${this.cmsBaseUrl}/sections/${id}`));
+    } else {
+      const remaining = defaultSections.filter((s) => s.id !== id && s.sectionId !== id);
+      const scopeQuery = this.authService.currentUser?.isSuperAdmin ? '?globalScope=true' : '';
+      for (const section of remaining) {
+        await firstValueFrom(
+          this.http.post(`${this.cmsBaseUrl}/sections${scopeQuery}`, {
+            sectionKey: section.sectionId || section.id || 'section',
+            title: section.title || '',
+            subtitle: section.subtitle || '',
+            description: section.description || '',
+            imageUrl: section.imageUrl || '',
+            buttonText: section.buttonText || '',
+            buttonLink: section.buttonLink || '',
+            backgroundColor: section.backgroundColor || '',
+            textColor: section.textColor || '',
+            fontFamily: section.fontFamily || 'Inter',
+            fontSize: section.fontSize || '16px',
+            layoutType: section.layoutType || 'default',
+            isDarkSection: Boolean(section.isDarkSection),
+            isVisible: section.isVisible !== false,
+            sortOrder: Number(section.order) || 0,
+            bgTransparency: section.bgTransparency ?? null,
+            cardsJson: JSON.stringify(section.cards || []),
+            faqsJson: JSON.stringify(section.faqs || []),
+            galleryJson: JSON.stringify(section.gallery || []),
+            slidesJson: JSON.stringify(section.slides || []),
+          }),
+        );
+      }
+    }
+    this.refreshCms();
+  }
+
+  async saveThemeSettings(settings: ThemeSettings): Promise<void> {
+    const scopeQuery = this.authService.currentUser?.isSuperAdmin ? '?globalScope=true' : '';
+    await firstValueFrom(
+      this.http.put(`${this.cmsBaseUrl}/settings${scopeQuery}`, {
+        themeSettingsJson: JSON.stringify(settings),
+      }),
     );
+    this.refreshCms();
   }
 
-  deleteSection(id: string): Promise<void> {
-    return deleteDoc(doc(this.firestore, 'sections', id));
-  }
-
-  saveThemeSettings(settings: ThemeSettings): Promise<void> {
-    const ownerUid = settings.ownerUid || this.auth.currentUser?.uid || 'global';
-    const id = settings.id && settings.id !== 'global' ? settings.id : ownerUid;
-    return setDoc(
-      doc(this.firestore, 'themeSettings', id),
-      { ...settings, id, ownerUid },
-      { merge: true },
+  async saveFooterSettings(settings: FooterSettings): Promise<void> {
+    const scopeQuery = this.authService.currentUser?.isSuperAdmin ? '?globalScope=true' : '';
+    await firstValueFrom(
+      this.http.put(`${this.cmsBaseUrl}/settings${scopeQuery}`, {
+        footerSettingsJson: JSON.stringify(settings),
+      }),
     );
+    this.refreshCms();
   }
 
-  saveFooterSettings(settings: FooterSettings): Promise<void> {
-    const ownerUid = settings.ownerUid || this.auth.currentUser?.uid || 'global';
-    const id = settings.id && settings.id !== 'global' ? settings.id : ownerUid;
-    return setDoc(
-      doc(this.firestore, 'footerSettings', id),
-      { ...settings, id, ownerUid },
-      { merge: true },
+  async saveHeaderSettings(settings: HeaderSettings): Promise<void> {
+    const scopeQuery = this.authService.currentUser?.isSuperAdmin ? '?globalScope=true' : '';
+    await firstValueFrom(
+      this.http.put(`${this.cmsBaseUrl}/settings${scopeQuery}`, {
+        headerSettingsJson: JSON.stringify(settings),
+      }),
     );
-  }
-
-  saveHeaderSettings(settings: HeaderSettings): Promise<void> {
-    const ownerUid = settings.ownerUid || this.auth.currentUser?.uid || 'global';
-    const id = settings.id && settings.id !== 'global' ? settings.id : ownerUid;
-    return setDoc(
-      doc(this.firestore, 'headerSettings', id),
-      { ...settings, id, ownerUid },
-      { merge: true },
-    );
+    this.refreshCms();
   }
 
   async uploadImage(file: File): Promise<string> {
-    const storageRef = ref(this.storage, `website/${Date.now()}-${file.name}`);
-    await uploadBytes(storageRef, file);
-    return getDownloadURL(storageRef);
+    const formData = new FormData();
+    formData.append('file', file);
+    const res = await firstValueFrom(
+      this.http.post<{ url: string }>(`${this.mediaBaseUrl}/upload`, formData),
+    );
+    return res.url;
   }
 
   async seedDefaultWebsite(): Promise<void> {
-    const user = this.auth.currentUser;
-    if (user?.uid) {
-      await this.seedDefaultWebsiteForUser(user.uid, 'DySi Site');
-      return;
+    for (const menu of defaultMenus) {
+      await this.upsertMenu({ ...menu, id: undefined });
     }
-    await this.removeNonDefaultDocuments(
-      'menus',
-      defaultMenus.map((menu) => menu.id ?? menu.sectionId),
+    for (const section of defaultSections) {
+      await this.upsertSection({ ...section, id: undefined });
+    }
+    await this.saveThemeSettings(defaultThemeSettings);
+    await this.saveFooterSettings(defaultFooterSettings);
+    await this.saveHeaderSettings(defaultHeaderSettings);
+    this.refreshCms();
+  }
+
+  getContentHistory(): Observable<
+    Array<{
+      id: number;
+      label: string;
+      sourceType: string;
+      templateName?: string | null;
+      createdAt: string;
+      hasAgentConfig: boolean;
+    }>
+  > {
+    const scopeQuery = this.authService.currentUser?.isSuperAdmin ? '?globalScope=true' : '';
+    return this.http.get<any[]>(`${this.cmsBaseUrl}/history${scopeQuery}`).pipe(
+      catchError(() => of([])),
     );
-    await this.removeNonDefaultDocuments(
-      'sections',
-      defaultSections.map((section) => section.id ?? section.sectionId),
+  }
+
+  async applyTemplateSnapshot(payload: {
+    backupCurrent: boolean;
+    backupLabel?: string;
+    templateName: string;
+    menus: MenuItem[];
+    sections: WebsiteSection[];
+    theme: ThemeSettings;
+    header: HeaderSettings;
+    footer: FooterSettings;
+    agentConfigJson?: string;
+  }): Promise<void> {
+    const scopeQuery = this.authService.currentUser?.isSuperAdmin ? '?globalScope=true' : '';
+    await firstValueFrom(
+      this.http.post(`${this.cmsBaseUrl}/apply-snapshot${scopeQuery}`, {
+        backupCurrent: payload.backupCurrent,
+        backupLabel: payload.backupLabel,
+        templateName: payload.templateName,
+        menus: payload.menus.map((m) => ({
+          title: m.title,
+          routeKey: m.routeKey || m.sectionId,
+          sectionKey: m.sectionId,
+          sortOrder: Number(m.order) || 0,
+          isVisible: m.isVisible !== false,
+        })),
+        sections: payload.sections.map((s) => ({
+          sectionKey: s.sectionId || s.id || 'section',
+          title: s.title || '',
+          subtitle: s.subtitle || '',
+          description: s.description || '',
+          imageUrl: s.imageUrl || '',
+          buttonText: s.buttonText || '',
+          buttonLink: s.buttonLink || '',
+          backgroundColor: s.backgroundColor || '',
+          textColor: s.textColor || '',
+          fontFamily: s.fontFamily || 'Inter',
+          fontSize: s.fontSize || '16px',
+          layoutType: s.layoutType || 'default',
+          isDarkSection: Boolean(s.isDarkSection),
+          isVisible: s.isVisible !== false,
+          sortOrder: Number(s.order) || 0,
+          bgTransparency: s.bgTransparency ?? null,
+          cardsJson: JSON.stringify(s.cards || []),
+          faqsJson: JSON.stringify(s.faqs || []),
+          galleryJson: JSON.stringify(s.gallery || []),
+          slidesJson: JSON.stringify(s.slides || []),
+        })),
+        themeSettingsJson: JSON.stringify(payload.theme),
+        headerSettingsJson: JSON.stringify(payload.header),
+        footerSettingsJson: JSON.stringify(payload.footer),
+        agentConfigJson: payload.agentConfigJson ?? null,
+      }),
     );
-    await Promise.all([
-      ...defaultMenus.map((menu) => this.upsertMenu(menu)),
-      ...defaultSections.map((section) => this.upsertSection(section)),
-      this.saveThemeSettings(defaultThemeSettings),
-      this.saveFooterSettings(defaultFooterSettings),
-      this.saveHeaderSettings(defaultHeaderSettings),
-    ]);
+    this.menusModifiedInSession = true;
+    this.sectionsModifiedInSession = true;
+    this.refreshCms();
+  }
+
+  async restoreContentHistory(id: number, backupCurrent: boolean, backupLabel?: string): Promise<void> {
+    const scopeQuery = this.authService.currentUser?.isSuperAdmin ? '?globalScope=true' : '';
+    await firstValueFrom(
+      this.http.post(`${this.cmsBaseUrl}/history/${id}/restore${scopeQuery}`, {
+        backupCurrent,
+        backupLabel,
+      }),
+    );
+    this.menusModifiedInSession = true;
+    this.sectionsModifiedInSession = true;
+    this.refreshCms();
+  }
+
+  async deleteContentHistory(id: number): Promise<void> {
+    const scopeQuery = this.authService.currentUser?.isSuperAdmin ? '?globalScope=true' : '';
+    await firstValueFrom(this.http.delete(`${this.cmsBaseUrl}/history/${id}${scopeQuery}`));
+  }
+
+  private safeParseJson<T>(raw: string | null | undefined, fallback: T): T {
+    if (!raw) return fallback;
+    try {
+      return JSON.parse(raw) as T;
+    } catch {
+      return fallback;
+    }
   }
 
   private async removeNonDefaultDocuments(
@@ -934,7 +1040,7 @@ export const defaultSections: WebsiteSection[] = [
       'From strategy to launch and beyond, we create systems that teams can actually operate.',
     imageUrl: '',
     buttonText: 'View More Services',
-    buttonLink: '/services',
+    buttonLink: '/official/services',
     backgroundColor: '',
     textColor: '',
     fontFamily: 'Inter',
@@ -1020,7 +1126,7 @@ export const defaultSections: WebsiteSection[] = [
     description: 'Real outcomes from teams that trusted DySi with their digital platforms.',
     imageUrl: '',
     buttonText: 'Give Feedback',
-    buttonLink: '/add-feedback',
+    buttonLink: '/official/add-feedback',
     backgroundColor: '',
     textColor: '',
     fontFamily: 'Inter',

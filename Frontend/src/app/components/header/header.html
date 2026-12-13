@@ -23,13 +23,13 @@
     </a>
     }
     @if (isAdmin) {
-    <a routerLink="/admin" class="admin-link" (click)="isMenuOpen.set(false)">Admin</a>
+    <a routerLink="/official/admin" class="admin-link" (click)="isMenuOpen.set(false)">Admin</a>
     }
     @if (isSuperAdmin) {
-    <a routerLink="/super-admin" class="super-admin-link" (click)="isMenuOpen.set(false)">Super Admin</a>
+    <a routerLink="/official/super-admin" class="super-admin-link" (click)="isMenuOpen.set(false)">Super Admin</a>
     }
     @if (!(user$ | async)) {
-      <a routerLink="/admin" class="admin-link auth-login-link" (click)="isMenuOpen.set(false)">Sign In</a>
+      <a routerLink="/official/admin" class="admin-link auth-login-link" (click)="isMenuOpen.set(false)">Sign In</a>
     }
   </nav>
 
@@ -58,7 +58,7 @@
               <span>{{ user.email }}</span>
             </div>
             <div class="dropdown-divider"></div>
-            <a routerLink="/profile" class="dropdown-item" role="menuitem" (click)="closeProfileMenu(); isMenuOpen.set(false)">
+            <a routerLink="/official/profile" class="dropdown-item" role="menuitem" (click)="closeProfileMenu(); isMenuOpen.set(false)">
               <i class="fa-regular fa-user"></i>
               <span>View Profile</span>
             </a>

@@ -80,7 +80,7 @@ import { GymWorkoutService } from '../../services/gym-workout.service';
                 <strong>₹{{ p.renewalAmount | number }}</strong>
                 <small>Due {{ p.expiryDate | date: 'mediumDate' }} · {{ p.autoRenew ? 'Auto-renew enabled' : 'Manual renewal' }}</small>
               </div>
-              <a routerLink="/gym/payments" class="g-btn-outline">Billing</a>
+              <a routerLink="/official/gym/payments" class="g-btn-outline">Billing</a>
             </div>
           </div>
 
@@ -88,7 +88,7 @@ import { GymWorkoutService } from '../../services/gym-workout.service';
           <div class="g-card">
             <div class="g-card-head">
               <h3><i class="fa-regular fa-calendar"></i> Weekly Training Schedule</h3>
-              <a routerLink="/gym/workouts" class="g-link-btn">All Workouts <i class="fa-solid fa-arrow-right"></i></a>
+              <a routerLink="/official/gym/workouts" class="g-link-btn">All Workouts <i class="fa-solid fa-arrow-right"></i></a>
             </div>
             <div class="gp-sched-list">
               @for (item of weeklySchedule(); track item.day) {

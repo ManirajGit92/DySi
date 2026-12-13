@@ -73,7 +73,7 @@ import { GymWorkoutService } from '../../services/gym-workout.service';
                   <span><i class="fa-solid fa-fire"></i> {{ wk.caloriesBurnEstimate }} kcal</span>
                 </div>
 
-                <a [routerLink]="['/gym/workouts', wk.id]" class="g-btn-primary gw-cta">
+                <a [routerLink]="['/official/gym/workouts', wk.id]" class="g-btn-primary gw-cta">
                   <i class="fa-solid fa-play"></i>
                   {{ wk.status === 'Completed' ? 'Review / Repeat Workout' : 'Start Workout' }}
                 </a>

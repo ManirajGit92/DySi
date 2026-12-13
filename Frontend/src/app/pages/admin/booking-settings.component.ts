@@ -613,6 +613,6 @@ export class BookingSettingsComponent implements OnInit {
   }
 
   openBookingInNewTab(): void {
-    window.open('/bookTicket', '_blank', 'noopener');
+    window.open('/official/bookTicket', '_blank', 'noopener');
   }
 }

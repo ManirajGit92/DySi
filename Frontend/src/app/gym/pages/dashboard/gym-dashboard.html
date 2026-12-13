@@ -86,7 +86,7 @@
               <span class="gd-m-delta">{{ item.delta }}</span>
             </div>
           }
-          <a routerLink="/gym/body-composition" class="gd-more-metrics">
+          <a routerLink="/official/gym/body-composition" class="gd-more-metrics">
             More Metrics <i class="fa-solid fa-arrow-right"></i>
           </a>
         </div>
@@ -97,7 +97,7 @@
     <div class="g-card gd-goals-card">
       <div class="g-card-head">
         <h3><i class="fa-solid fa-bullseye"></i> Goal Progress</h3>
-        <a routerLink="/gym/goals" class="g-btn-outline gd-mini-btn">
+        <a routerLink="/official/gym/goals" class="g-btn-outline gd-mini-btn">
           <i class="fa-regular fa-pen-to-square"></i> Edit Goals
         </a>
       </div>
@@ -140,7 +140,7 @@
     <div class="g-card gd-workout-card">
       <div class="g-card-head">
         <h3><i class="fa-solid fa-dumbbell"></i> Today's Workout</h3>
-        <a routerLink="/gym/my-plan" class="g-link-btn">View Plan <i class="fa-solid fa-arrow-right"></i></a>
+        <a routerLink="/official/gym/my-plan" class="g-link-btn">View Plan <i class="fa-solid fa-arrow-right"></i></a>
       </div>
       @if (todayWorkout(); as wk) {
         <div class="gd-workout-body">
@@ -164,7 +164,7 @@
     <div class="g-card gd-nutrition-card">
       <div class="g-card-head">
         <h3><i class="fa-solid fa-utensils"></i> Today's Nutrition</h3>
-        <a routerLink="/gym/nutrition" class="g-link-btn">Log Food <i class="fa-solid fa-arrow-right"></i></a>
+        <a routerLink="/official/gym/nutrition" class="g-link-btn">Log Food <i class="fa-solid fa-arrow-right"></i></a>
       </div>
       <div class="gd-cal-row">
         <div>
@@ -236,7 +236,7 @@
     <div class="g-card gd-photos-card">
       <div class="g-card-head">
         <h3><i class="fa-regular fa-images"></i> Recent Progress Photos</h3>
-        <a routerLink="/gym/progress" class="g-link-btn">View All <i class="fa-solid fa-arrow-right"></i></a>
+        <a routerLink="/official/gym/progress" class="g-link-btn">View All <i class="fa-solid fa-arrow-right"></i></a>
       </div>
       <div class="gd-photo-strip">
         @for (ph of recentPhotos(); track ph.id) {

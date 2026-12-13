@@ -88,7 +88,7 @@ export class ChangePasswordComponent {
       this.successMessage.set('Your password has been updated successfully!');
       this.form.reset();
       window.setTimeout(() => {
-        void this.router.navigate(['/admin']);
+        void this.router.navigate(['/official/admin']);
       }, 1500);
     } catch (err: any) {
       this.isLoading.set(false);
@@ -102,6 +102,6 @@ export class ChangePasswordComponent {
   }
 
   cancel(): void {
-    void this.router.navigate(['/admin']);
+    void this.router.navigate(['/official/admin']);
   }
 }

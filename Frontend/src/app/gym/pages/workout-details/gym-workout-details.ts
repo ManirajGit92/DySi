@@ -12,7 +12,7 @@ import { GymWorkoutService } from '../../services/gym-workout.service';
   imports: [CommonModule, FormsModule, RouterLink],
   template: `
     <div class="gwd-page">
-      <a routerLink="/gym/workouts" class="g-link-btn"><i class="fa-solid fa-arrow-left"></i> Back to Workouts</a>
+      <a routerLink="/official/gym/workouts" class="g-link-btn"><i class="fa-solid fa-arrow-left"></i> Back to Workouts</a>
 
       @if (workout(); as wk) {
         <!-- Top Banner & Live Workout Timer -->

@@ -1,5 +1,5 @@
 import { AsyncPipe, CommonModule } from '@angular/common';
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
@@ -24,6 +24,12 @@ import {
   defaultHeaderSettings,
   defaultThemeSettings,
 } from '../../core/services/website-data.service';
+import { AgentConfigService } from '../../core/services/agent-config.service';
+import {
+  WEBSITE_TEMPLATES,
+  WebsiteTemplateDefinition,
+  buildTemplateAgentConfigJson,
+} from '../../core/data/website-templates.data';
 import { DynamicSectionComponent } from '../../shared/dynamic-section/dynamic-section';
 import { AgentConfigComponent } from '../admin/agent-config/agent-config';
 
@@ -36,6 +42,7 @@ import { AgentConfigComponent } from '../admin/agent-config/agent-config';
 export class Settings {
   private readonly fb = inject(FormBuilder);
   private readonly websiteData = inject(WebsiteDataService);
+  private readonly agentConfigService = inject(AgentConfigService);
   private readonly router = inject(Router);
 
   readonly user$ = this.websiteData.user$;
@@ -45,8 +52,56 @@ export class Settings {
   readonly themeSettings$ = this.websiteData.themeSettings$;
   readonly footerSettings$ = this.websiteData.footerSettings$;
   readonly headerSettings$ = this.websiteData.headerSettings$;
-  readonly activeTab = signal<'menus' | 'sections' | 'theme' | 'footer' | 'header' | 'agent-config'>('sections');
+  readonly activeTab = signal<
+    'menus' | 'sections' | 'theme' | 'footer' | 'header' | 'templates' | 'history' | 'agent-config'
+  >('sections');
+
+  // Templates & Content History state
+  readonly templates = WEBSITE_TEMPLATES;
+  readonly templateSearch = signal('');
+  readonly selectedTemplateCategory = signal('All');
+  readonly templateCategories = [
+    'All',
+    ...Array.from(new Set(WEBSITE_TEMPLATES.map((t) => t.category))),
+  ];
+  readonly filteredTemplates = computed(() => {
+    const q = this.templateSearch().trim().toLowerCase();
+    const cat = this.selectedTemplateCategory();
+    return this.templates.filter((t) => {
+      if (cat !== 'All' && t.category !== cat) return false;
+      if (!q) return true;
+      return (
+        t.name.toLowerCase().includes(q) ||
+        t.category.toLowerCase().includes(q) ||
+        t.description.toLowerCase().includes(q) ||
+        t.tagline.toLowerCase().includes(q)
+      );
+    });
+  });
+
+  readonly contentHistory = signal<
+    Array<{
+      id: number;
+      label: string;
+      sourceType: string;
+      templateName?: string | null;
+      createdAt: string;
+      hasAgentConfig: boolean;
+    }>
+  >([]);
+  readonly isHistoryLoading = signal(false);
+  readonly isApplyingContent = signal(false);
+  readonly isContentWarningOpen = signal(false);
+  readonly pendingTemplate = signal<WebsiteTemplateDefinition | null>(null);
+  readonly pendingHistoryItem = signal<{
+    id: number;
+    label: string;
+    templateName?: string | null;
+  } | null>(null);
   readonly status = signal('');
+  readonly toastMessage = signal('');
+  readonly toastType = signal<'success' | 'error'>('success');
+  private toastTimer: ReturnType<typeof setTimeout> | null = null;
   readonly uploadStatus = signal('');
   readonly excelStatus = signal('');
   readonly previewSection = signal<WebsiteSection | null>(null);
@@ -205,7 +260,7 @@ export class Settings {
     try {
       const isSuper = await firstValueFrom(this.websiteData.isSuperAdmin$);
       if (isSuper) {
-        void this.router.navigate(['/super-admin']);
+        void this.router.navigate(['/official/super-admin']);
         return;
       }
       const isAdmin = await firstValueFrom(this.websiteData.isAdmin$);
@@ -260,6 +315,346 @@ export class Settings {
     this.editorSlides.set(section.slides || []);
     this.previewSection.set(section);
     this.activeTab.set('sections');
+  }
+
+  async addNewSection(): Promise<void> {
+    const existing = await firstValueFrom(this.sections$);
+    const maxOrder = existing.reduce((max, s) => Math.max(max, Number(s.order) || 0), 0);
+    const nextOrder = maxOrder + 1;
+
+    const existingKeys = new Set(existing.map((s) => (s.sectionId || '').toLowerCase()));
+    let suffix = nextOrder;
+    let sectionId = `section-${suffix}`;
+    while (existingKeys.has(sectionId)) {
+      suffix++;
+      sectionId = `section-${suffix}`;
+    }
+
+    const layout: WebsiteSection['layoutType'] = 'default';
+    const defaults = this.getLayoutDefaults(layout);
+
+    this.sectionForm.patchValue({
+      id: '',
+      sectionId,
+      order: nextOrder,
+      layoutType: layout,
+      isVisible: true,
+      fontFamily: 'Inter',
+      fontSize: '16px',
+      bgTransparency: defaults.bgTransparency ?? 22,
+      title: defaults.title,
+      subtitle: defaults.subtitle,
+      description: defaults.description,
+      imageUrl: defaults.imageUrl,
+      buttonText: defaults.buttonText,
+      buttonLink: defaults.buttonLink,
+      backgroundColor: defaults.backgroundColor,
+      textColor: defaults.textColor,
+      isDarkSection: defaults.isDarkSection,
+      cardsJson: JSON.stringify(defaults.cards, null, 2),
+      faqsJson: JSON.stringify(defaults.faqs, null, 2),
+      galleryJson: JSON.stringify(defaults.gallery, null, 2),
+    });
+    this.editorSlides.set(defaults.slides || []);
+
+    const newSection = this.buildSectionFromForm(true);
+    if (!newSection) {
+      return;
+    }
+
+    this.previewSection.set(newSection);
+    await this.runTask(
+      () => this.websiteData.upsertSection(newSection),
+      'New section added with default details.',
+    );
+  }
+
+  onLayoutChange(layoutValue: string): void {
+    const layout = (layoutValue || 'default') as WebsiteSection['layoutType'];
+    const defaults = this.getLayoutDefaults(layout);
+
+    this.sectionForm.patchValue({
+      layoutType: layout,
+      title: defaults.title,
+      subtitle: defaults.subtitle,
+      description: defaults.description,
+      imageUrl: defaults.imageUrl,
+      buttonText: defaults.buttonText,
+      buttonLink: defaults.buttonLink,
+      backgroundColor: defaults.backgroundColor,
+      textColor: defaults.textColor,
+      isDarkSection: defaults.isDarkSection,
+      bgTransparency: defaults.bgTransparency ?? 22,
+      cardsJson: JSON.stringify(defaults.cards, null, 2),
+      faqsJson: JSON.stringify(defaults.faqs, null, 2),
+      galleryJson: JSON.stringify(defaults.gallery, null, 2),
+    });
+    this.editorSlides.set(defaults.slides || []);
+    this.previewSection.set(this.buildSectionFromForm(false));
+    this.status.set(`Loaded default content for "${layout}" layout.`);
+  }
+
+  private getLayoutDefaults(layout: WebsiteSection['layoutType']): {
+    title: string;
+    subtitle: string;
+    description: string;
+    imageUrl: string;
+    buttonText: string;
+    buttonLink: string;
+    backgroundColor: string;
+    textColor: string;
+    isDarkSection: boolean;
+    bgTransparency?: number;
+    cards: ContentCard[];
+    faqs: FaqItem[];
+    gallery: string[];
+    slides: HeroSlide[];
+  } {
+    switch (layout) {
+      case 'hero':
+        return {
+          title: 'You Imagine It. We Develop It. The World Sees It.',
+          subtitle: 'YOUR IDEAS. OUR EXPERTISE.',
+          description:
+            'Turn your business ideas into powerful digital experiences with Dysi. Share your requirements, preview your website during development, and launch with your own domain.',
+          imageUrl:
+            'https://images.unsplash.com/photo-1460925895917-afdab827c52f?auto=format&fit=crop&w=1800&q=80',
+          buttonText: 'Get Started',
+          buttonLink: '/official/admin',
+          backgroundColor: '#09265C',
+          textColor: '#FFFFFF',
+          isDarkSection: true,
+          bgTransparency: 30,
+          cards: [
+            { icon: 'fa-solid fa-display', title: 'Live Preview', description: 'Preview before launch' },
+            { icon: 'fa-solid fa-globe', title: 'Custom Domain', description: 'Launch on your domain' },
+            { icon: 'fa-solid fa-headset', title: 'Ongoing Support', description: 'Dedicated assistance' },
+          ],
+          faqs: [],
+          gallery: [],
+          slides: [
+            {
+              id: `slide-${Date.now()}`,
+              imageUrl:
+                'https://images.unsplash.com/photo-1460925895917-afdab827c52f?auto=format&fit=crop&w=1800&q=80',
+              title: 'You Imagine It. We Develop It. The World Sees It.',
+              subtitle: 'YOUR IDEAS. OUR EXPERTISE.',
+              description:
+                'Turn your business ideas into powerful digital experiences with Dysi.',
+              buttonText: 'Get Started',
+              buttonLink: '/official/admin',
+              textPosition: 'left',
+            },
+          ],
+        };
+      case 'about':
+        return {
+          title: 'Your Vision. Our Development. Your Website.',
+          subtitle: 'ABOUT US',
+          description:
+            'We partner with founders and growing businesses to design, develop, and launch reliable websites tailored to real requirements.',
+          imageUrl: '',
+          buttonText: '',
+          buttonLink: '',
+          backgroundColor: '#F3F7FF',
+          textColor: '#102A56',
+          isDarkSection: false,
+          cards: [
+            { icon: 'fa-solid fa-bullseye', title: 'Our Mission', description: 'Deliver clear, requirement-driven websites.' },
+            { icon: 'fa-solid fa-eye', title: 'Our Vision', description: 'Make professional web development accessible to everyone.' },
+            { icon: 'fa-solid fa-handshake', title: 'Our Values', description: 'Transparency, quality, and dependable support.' },
+          ],
+          faqs: [],
+          gallery: [],
+          slides: [],
+        };
+      case 'services':
+        return {
+          title: 'Our Website Development Services',
+          subtitle: 'OUR EXPERTISE',
+          description:
+            'Choose the right website development solution based on your business goals, functionality, and budget.',
+          imageUrl: '',
+          buttonText: 'Explore Services',
+          buttonLink: '/official/services',
+          backgroundColor: '#FFFFFF',
+          textColor: '#102A56',
+          isDarkSection: false,
+          cards: [
+            {
+              icon: 'fa-solid fa-window-maximize',
+              title: 'Static Website',
+              description: 'Professional, responsive, and informative websites to establish your online presence.',
+            },
+            {
+              icon: 'fa-solid fa-sliders',
+              title: 'Dynamic CMS Website',
+              description: 'Manage sections, menus, themes, and images effortlessly with your own Website Manager.',
+            },
+            {
+              icon: 'fa-solid fa-cubes',
+              title: 'Complete Business Application',
+              description: 'Custom web applications with authentication, portals, databases, and cloud deployment.',
+            },
+          ],
+          faqs: [],
+          gallery: [],
+          slides: [],
+        };
+      case 'team':
+        return {
+          title: 'Meet Our Development Team',
+          subtitle: 'OUR TEAM',
+          description: 'Experienced designers, engineers, and cloud specialists focused on delivering your website.',
+          imageUrl: '',
+          buttonText: '',
+          buttonLink: '',
+          backgroundColor: '#FFFFFF',
+          textColor: '#102A56',
+          isDarkSection: false,
+          cards: [
+            {
+              icon: 'fa-brands fa-linkedin-in',
+              title: 'Aarav Mehta',
+              description: 'Lead Solution Architect',
+              imageUrl: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=500&q=80',
+            },
+            {
+              icon: 'fa-brands fa-linkedin-in',
+              title: 'Nisha Rao',
+              description: 'UI/UX Design Lead',
+              imageUrl: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=500&q=80',
+            },
+            {
+              icon: 'fa-brands fa-linkedin-in',
+              title: 'Kabir Sethi',
+              description: 'Cloud & Backend Engineer',
+              imageUrl: 'https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?auto=format&fit=crop&w=500&q=80',
+            },
+          ],
+          faqs: [],
+          gallery: [],
+          slides: [],
+        };
+      case 'testimonials':
+        return {
+          title: 'What Our Clients Say',
+          subtitle: 'CLIENT FEEDBACK',
+          description: 'Real feedback from business owners who launched their websites with Dysi.',
+          imageUrl: '',
+          buttonText: 'Give Feedback',
+          buttonLink: '/official/add-feedback',
+          backgroundColor: '#F3F7FF',
+          textColor: '#102A56',
+          isDarkSection: false,
+          cards: [
+            {
+              icon: 'fa-solid fa-star',
+              title: 'Rhea Kapoor',
+              description: 'Clear acceptance criteria, live preview during development, and a smooth launch on our domain.',
+              imageUrl: 'https://images.unsplash.com/photo-1544723795-3fb6469f5b39?auto=format&fit=crop&w=300&q=80',
+              meta: 'BrightOps Retail',
+              rating: 5,
+            },
+            {
+              icon: 'fa-solid fa-star',
+              title: 'Daniel Brooks',
+              description: 'Professional delivery from requirement submission to final deployment.',
+              imageUrl: 'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?auto=format&fit=crop&w=300&q=80',
+              meta: 'Northstar Advisory',
+              rating: 5,
+            },
+          ],
+          faqs: [],
+          gallery: [],
+          slides: [],
+        };
+      case 'contact':
+        return {
+          title: 'Tell Us About Your Website Idea',
+          subtitle: 'CONTACT US',
+          description: 'Share your goals and our team will guide you through requirements, preview, and launch.',
+          imageUrl: '',
+          buttonText: 'Send Message',
+          buttonLink: '',
+          backgroundColor: '#F3F7FF',
+          textColor: '#102A56',
+          isDarkSection: false,
+          cards: [
+            { icon: 'fa-solid fa-globe', title: 'Website', description: 'https://dysi.web.app' },
+            { icon: 'fa-solid fa-envelope', title: 'Email', description: 'support@dysi.web.app' },
+            { icon: 'fa-solid fa-location-dot', title: 'Availability', description: 'Online Worldwide' },
+          ],
+          faqs: [],
+          gallery: [],
+          slides: [],
+        };
+      case 'faq':
+        return {
+          title: 'Frequently Asked Questions',
+          subtitle: 'FAQ',
+          description: 'Quick answers about our process, preview links, and custom domain launch.',
+          imageUrl: '',
+          buttonText: '',
+          buttonLink: '',
+          backgroundColor: '#FFFFFF',
+          textColor: '#102A56',
+          isDarkSection: false,
+          cards: [],
+          faqs: [
+            {
+              question: 'How do I submit my website requirements?',
+              answer: 'Sign in with Google to access your Dysi profile and submit your project requirements.',
+            },
+            {
+              question: 'Can I preview my website before final launch?',
+              answer: 'Yes. We provide a live preview URL under dysi.web.app before connecting your custom domain.',
+            },
+          ],
+          gallery: [],
+          slides: [],
+        };
+      case 'gallery':
+        return {
+          title: 'Portfolio & Website Previews',
+          subtitle: 'GALLERY',
+          description: 'Highlights of responsive websites and applications built through Dysi.',
+          imageUrl: '',
+          buttonText: '',
+          buttonLink: '',
+          backgroundColor: '#FFFFFF',
+          textColor: '#102A56',
+          isDarkSection: false,
+          cards: [],
+          faqs: [],
+          gallery: [
+            'https://images.unsplash.com/photo-1460925895917-afdab827c52f?auto=format&fit=crop&w=900&q=80',
+            'https://images.unsplash.com/photo-1547658719-da2b51169166?auto=format&fit=crop&w=900&q=80',
+            'https://images.unsplash.com/photo-1551288049-bebda4e38f71?auto=format&fit=crop&w=900&q=80',
+          ],
+          slides: [],
+        };
+      default:
+        return {
+          title: 'New Feature Section',
+          subtitle: 'HIGHLIGHTS',
+          description: 'Describe the key benefits or capabilities featured in this section.',
+          imageUrl: '',
+          buttonText: '',
+          buttonLink: '',
+          backgroundColor: '#F3F7FF',
+          textColor: '#102A56',
+          isDarkSection: false,
+          cards: [
+            { icon: 'fa-solid fa-list-check', title: 'Requirement-Based', description: 'Tailored to your business goals.' },
+            { icon: 'fa-solid fa-display', title: 'Live Preview', description: 'Review progress anytime.' },
+            { icon: 'fa-solid fa-globe', title: 'Custom Domain', description: 'Launch on your preferred domain.' },
+          ],
+          faqs: [],
+          gallery: [],
+          slides: [],
+        };
+    }
   }
 
   async saveSection(): Promise<void> {
@@ -353,7 +748,7 @@ export class Settings {
   }
 
   viewLiveSite(): void {
-    void this.router.navigate(['/']);
+    void this.router.navigate(['/official']);
   }
 
   onSectionDragStart(event: DragEvent, section: WebsiteSection): void {
@@ -870,13 +1265,131 @@ export class Settings {
     }
   }
 
+  openHistoryTab(): void {
+    this.activeTab.set('history');
+    void this.loadContentHistory();
+  }
+
+  async loadContentHistory(): Promise<void> {
+    this.isHistoryLoading.set(true);
+    try {
+      const items = await firstValueFrom(this.websiteData.getContentHistory());
+      this.contentHistory.set(items);
+    } finally {
+      this.isHistoryLoading.set(false);
+    }
+  }
+
+  requestApplyTemplate(template: WebsiteTemplateDefinition): void {
+    this.pendingHistoryItem.set(null);
+    this.pendingTemplate.set(template);
+    this.isContentWarningOpen.set(true);
+  }
+
+  requestRestoreHistory(item: { id: number; label: string; templateName?: string | null }): void {
+    this.pendingTemplate.set(null);
+    this.pendingHistoryItem.set(item);
+    this.isContentWarningOpen.set(true);
+  }
+
+  cancelContentReplacement(): void {
+    this.isContentWarningOpen.set(false);
+    this.pendingTemplate.set(null);
+    this.pendingHistoryItem.set(null);
+  }
+
+  async confirmContentReplacement(backupCurrent: boolean): Promise<void> {
+    const template = this.pendingTemplate();
+    const historyItem = this.pendingHistoryItem();
+    if (!template && !historyItem) return;
+
+    this.isApplyingContent.set(true);
+    try {
+      if (template) {
+        await this.websiteData.applyTemplateSnapshot({
+          backupCurrent,
+          backupLabel: `Backup before applying ${template.name}`,
+          templateName: template.name,
+          menus: template.menus,
+          sections: template.sections,
+          theme: template.theme,
+          header: template.header,
+          footer: template.footer,
+          agentConfigJson: buildTemplateAgentConfigJson(template),
+        });
+        this.agentConfigService.refresh();
+        this.showToast(
+          backupCurrent
+            ? `Existing content backed up and "${template.name}" applied.`
+            : `"${template.name}" applied successfully.`,
+          'success',
+        );
+      } else if (historyItem) {
+        await this.websiteData.restoreContentHistory(
+          historyItem.id,
+          backupCurrent,
+          `Backup before restoring "${historyItem.label}"`,
+        );
+        this.agentConfigService.refresh();
+        this.showToast(
+          backupCurrent
+            ? `Previous content backed up and "${historyItem.label}" restored.`
+            : `"${historyItem.label}" restored successfully.`,
+          'success',
+        );
+      }
+      this.cancelContentReplacement();
+      await this.loadContentHistory();
+    } catch (error) {
+      console.error('Failed to apply/restore content:', error);
+      this.showToast('Failed to update content. Please try again.', 'error');
+    } finally {
+      this.isApplyingContent.set(false);
+    }
+  }
+
+  async deleteHistorySnapshot(id: number, event: Event): Promise<void> {
+    event.stopPropagation();
+    try {
+      await this.websiteData.deleteContentHistory(id);
+      this.showToast('History backup deleted.', 'success');
+      await this.loadContentHistory();
+    } catch (error) {
+      console.error(error);
+      this.showToast('Could not delete history backup.', 'error');
+    }
+  }
+
+  showToast(message: string, type: 'success' | 'error' = 'success'): void {
+    this.toastMessage.set(message);
+    this.toastType.set(type);
+    if (this.toastTimer) {
+      clearTimeout(this.toastTimer);
+    }
+    this.toastTimer = setTimeout(() => {
+      this.toastMessage.set('');
+      this.toastTimer = null;
+    }, 3500);
+  }
+
+  dismissToast(): void {
+    if (this.toastTimer) {
+      clearTimeout(this.toastTimer);
+      this.toastTimer = null;
+    }
+    this.toastMessage.set('');
+  }
+
   private async runTask(action: () => Promise<unknown>, success: string): Promise<void> {
     this.status.set('Saving...');
     try {
       await action();
       this.status.set(success);
+      this.showToast(success, 'success');
     } catch (error) {
-      this.status.set('Something went wrong. Check Firebase rules and form values.');
+      const errMsg = 'Something went wrong. Please check your connection and form values.';
+      this.status.set(errMsg);
+      this.showToast(errMsg, 'error');
       console.error(error);
     }
   }

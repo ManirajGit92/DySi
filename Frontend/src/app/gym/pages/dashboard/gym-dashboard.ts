@@ -157,7 +157,7 @@ export class GymDashboardComponent {
   startTodayWorkout(): void {
     const wk = this.todayWorkout();
     if (wk) {
-      void this.router.navigate(['/gym/workouts', wk.id]);
+      void this.router.navigate(['/official/gym/workouts', wk.id]);
     }
   }
 

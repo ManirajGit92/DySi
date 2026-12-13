@@ -59,7 +59,7 @@ export class AdminComponent implements OnDestroy {
   private readonly firestoreService = inject(FirestoreService);
   private readonly websiteData = inject(WebsiteDataService);
 
-  activeTab: string = 'dashboard';
+  activeTab: string = 'settings';
   private readonly subscriptions = new Subscription();
 
   readonly permissions = toSignal(this.websiteData.userSectionsPermission$, {
@@ -390,17 +390,17 @@ export class AdminComponent implements OnDestroy {
     try {
       const isSuper = await firstValueFrom(this.websiteData.isSuperAdmin$);
       if (isSuper) {
-        void this.router.navigate(['/super-admin']);
+        void this.router.navigate(['/official/super-admin']);
         return;
       }
       const isAdmin = await firstValueFrom(this.websiteData.isAdmin$);
       if (isAdmin) {
         return;
       }
-      void this.router.navigate(['/']);
+      void this.router.navigate(['/official']);
     } catch (error) {
       console.error('Error checking role after login', error);
-      void this.router.navigate(['/']);
+      void this.router.navigate(['/official']);
     }
   }
 

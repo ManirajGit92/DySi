@@ -1,4 +1,22 @@
 <main class="dysi-manager-page">
+  @if (toastMessage()) {
+  <div
+    class="dysi-floating-toast"
+    [class.dysi-floating-toast--error]="toastType() === 'error'"
+    role="status"
+    aria-live="polite"
+  >
+    <i
+      class="fa-solid"
+      [class.fa-circle-check]="toastType() === 'success'"
+      [class.fa-circle-exclamation]="toastType() === 'error'"
+    ></i>
+    <span>{{ toastMessage() }}</span>
+    <button type="button" class="dysi-floating-toast__close" aria-label="Dismiss notification" (click)="dismissToast()">
+      <i class="fa-solid fa-xmark"></i>
+    </button>
+  </div>
+  }
   @if (user$ | async; as user) {
   <section class="dysi-shell">
     <!-- Left Sidebar -->
@@ -55,11 +73,14 @@
 
         <div class="sidebar-divider"></div>
 
-        <button type="button" class="sidebar-nav-btn sidebar-nav-btn--seed" (click)="seedDefaults()">
-          <i class="fa-solid fa-database"></i>
-          <span>Seed Sample Content</span>
+        <button type="button" class="sidebar-nav-btn" [class.active]="activeTab() === 'templates'" (click)="activeTab.set('templates')">
+          <i class="fa-solid fa-swatchbook"></i>
+          <span>Templates</span>
         </button>
-
+        <button type="button" class="sidebar-nav-btn" [class.active]="activeTab() === 'history'" (click)="openHistoryTab()">
+          <i class="fa-solid fa-clock-rotate-left"></i>
+          <span>Content History</span>
+        </button>
         <button type="button" class="sidebar-nav-btn" [class.active]="activeTab() === 'agent-config'" (click)="activeTab.set('agent-config')">
           <i class="fa-solid fa-robot"></i>
           <span>Agent Config</span>
@@ -93,7 +114,7 @@
         <span class="sidebar-section-label">Quick Access</span>
         <div class="sidebar-section-actions">
           @if (isSuperAdmin$ | async) {
-          <button type="button" routerLink="/super-admin" class="sidebar-quick-btn sidebar-quick-btn--super">
+          <button type="button" routerLink="/official/super-admin" class="sidebar-quick-btn sidebar-quick-btn--super">
             <i class="fa-solid fa-crown"></i>
             <span>Super Admin Portal</span>
           </button>
@@ -180,6 +201,10 @@
                 <span class="pulse-dot"></span>
                 Editing: {{ sectionForm.value.title || 'New Section' }}
               </span>
+              <button class="dysi-btn dysi-btn--outline" type="button" (click)="addNewSection()">
+                <i class="fa-solid fa-plus"></i>
+                <span>Add Section</span>
+              </button>
               <button class="dysi-btn dysi-btn--primary" type="submit">
                 <i class="fa-regular fa-floppy-disk"></i>
                 <span>Save Section</span>
@@ -213,7 +238,7 @@
             <div class="field-group">
               <label for="sec-layout"><i class="fa-solid fa-table-cells-large"></i> Layout</label>
               <div class="select-wrap">
-                <select id="sec-layout" formControlName="layoutType">
+                <select id="sec-layout" formControlName="layoutType" (change)="onLayoutChange($any($event.target).value)">
                   <option value="hero">Hero</option>
                   <option value="about">About</option>
                   <option value="services">Services</option>
@@ -228,15 +253,15 @@
               </div>
             </div>
 
-            <!-- Row 3: Subtitle & Title -->
-            <div class="field-group">
-              <label for="sec-subtitle"><i class="fa-solid fa-font"></i> Subtitle</label>
-              <input id="sec-subtitle" formControlName="subtitle" placeholder="Explore Beautiful Destinations..." />
-            </div>
-
+            <!-- Row 3: Title & Subtitle -->
             <div class="field-group">
               <label for="sec-title"><i class="fa-solid fa-heading"></i> Title</label>
               <input id="sec-title" formControlName="title" placeholder="Welcome to Dysi" />
+            </div>
+
+            <div class="field-group">
+              <label for="sec-subtitle"><i class="fa-solid fa-font"></i> Subtitle</label>
+              <input id="sec-subtitle" formControlName="subtitle" placeholder="Explore Beautiful Destinations..." />
             </div>
 
             <!-- Row 4: Full-width Description with Toolbar -->
@@ -794,6 +819,191 @@
         </div>
       </form>
       }
+
+      <!-- TEMPLATES TAB -->
+      @if (activeTab() === 'templates') {
+      <section class="dysi-card editor-card">
+        <div class="card-header">
+          <div class="card-header-title">
+            <span class="card-icon"><i class="fa-solid fa-swatchbook"></i></span>
+            <h2>Website Templates</h2>
+          </div>
+          <div class="template-search-box">
+            <i class="fa-solid fa-magnifying-glass"></i>
+            <input
+              type="search"
+              placeholder="Search templates..."
+              [value]="templateSearch()"
+              (input)="templateSearch.set($any($event.target).value)"
+            />
+          </div>
+        </div>
+
+        <div class="template-category-pills">
+          @for (cat of templateCategories; track cat) {
+          <button
+            type="button"
+            class="template-cat-pill"
+            [class.is-active]="selectedTemplateCategory() === cat"
+            (click)="selectedTemplateCategory.set(cat)"
+          >
+            {{ cat }}
+          </button>
+          }
+        </div>
+
+        <div class="templates-grid">
+          @for (tpl of filteredTemplates(); track tpl.id) {
+          <article class="template-card">
+            <div class="template-card__media">
+              <img [src]="tpl.previewImage" [alt]="tpl.name" loading="lazy" />
+              <span class="template-card__badge" [style.background]="tpl.accentColor">
+                <i [class]="tpl.icon"></i> {{ tpl.category }}
+              </span>
+            </div>
+            <div class="template-card__body">
+              <h3>{{ tpl.name }}</h3>
+              <p class="template-card__tagline">{{ tpl.tagline }}</p>
+              <p class="template-card__desc">{{ tpl.description }}</p>
+              <div class="template-card__footer">
+                <span class="template-card__meta">
+                  {{ tpl.sections.length }} sections · {{ tpl.menus.length }} menus
+                </span>
+                <button
+                  type="button"
+                  class="dysi-btn dysi-btn--primary"
+                  (click)="requestApplyTemplate(tpl)"
+                >
+                  <i class="fa-solid fa-wand-magic-sparkles"></i>
+                  <span>Use Template</span>
+                </button>
+              </div>
+            </div>
+          </article>
+          }
+        </div>
+      </section>
+      }
+
+      <!-- CONTENT HISTORY TAB -->
+      @if (activeTab() === 'history') {
+      <section class="dysi-card editor-card">
+        <div class="card-header">
+          <div class="card-header-title">
+            <span class="card-icon"><i class="fa-solid fa-clock-rotate-left"></i></span>
+            <h2>Content History</h2>
+          </div>
+          <button type="button" class="dysi-btn dysi-btn--outline" (click)="loadContentHistory()">
+            <i class="fa-solid fa-arrows-rotate"></i>
+            <span>Refresh</span>
+          </button>
+        </div>
+
+        @if (isHistoryLoading()) {
+        <p class="history-empty">Loading saved content backups...</p>
+        } @else if (contentHistory().length === 0) {
+        <div class="history-empty-card">
+          <i class="fa-solid fa-clock-rotate-left"></i>
+          <h3>No Content Backups Yet</h3>
+          <p>
+            When you apply a template or restore a snapshot using <strong>Backup &amp; Proceed</strong>,
+            your previous sections, menus, theme, header, footer, and agent configuration are saved here.
+          </p>
+        </div>
+        } @else {
+        <div class="history-list">
+          @for (item of contentHistory(); track item.id) {
+          <article class="history-row" (click)="requestRestoreHistory(item)">
+            <div class="history-row__icon">
+              <i class="fa-solid fa-box-archive"></i>
+            </div>
+            <div class="history-row__info">
+              <strong>{{ item.label }}</strong>
+              <span>
+                Saved {{ item.createdAt | date: 'medium' }}
+                @if (item.templateName) { · Triggered by {{ item.templateName }} }
+                · Includes Sections, Menus, Theme, Header, Footer{{ item.hasAgentConfig ? ' & Agent Config' : '' }}
+              </span>
+            </div>
+            <div class="history-row__actions">
+              <button
+                type="button"
+                class="dysi-btn dysi-btn--primary"
+                (click)="$event.stopPropagation(); requestRestoreHistory(item)"
+              >
+                <i class="fa-solid fa-rotate-left"></i>
+                <span>Restore</span>
+              </button>
+              <button
+                type="button"
+                class="row-icon-btn row-icon-btn--delete"
+                title="Delete backup"
+                (click)="deleteHistorySnapshot(item.id, $event)"
+              >
+                <i class="fa-regular fa-trash-can"></i>
+              </button>
+            </div>
+          </article>
+          }
+        </div>
+        }
+      </section>
+      }
+
+      <!-- WARNING CONFIRMATION POPUP (Template Apply & History Restore) -->
+      <p-dialog
+        [visible]="isContentWarningOpen()"
+        (visibleChange)="!$event && cancelContentReplacement()"
+        [modal]="true"
+        [closable]="!isApplyingContent()"
+        [style]="{ width: '540px', maxWidth: '94vw' }"
+        header="Confirm Content Replacement"
+      >
+        <div class="content-warning-dialog">
+          <div class="content-warning-dialog__icon">
+            <i class="fa-solid fa-triangle-exclamation"></i>
+          </div>
+          @if (pendingTemplate(); as tpl) {
+          <p class="content-warning-dialog__target">Selected Template: <strong>{{ tpl.name }}</strong></p>
+          } @else if (pendingHistoryItem(); as hist) {
+          <p class="content-warning-dialog__target">Selected Backup: <strong>{{ hist.label }}</strong></p>
+          }
+          <p class="content-warning-dialog__message">
+            This Template content will replace your existing Content are you sure. If you want to backup existing content to restore later click the backup &amp; Proceed button
+          </p>
+          <p class="content-warning-dialog__scope">
+            Applies to: Sections, Menus, Theme, Header, Footer, and Agent Config.
+          </p>
+          <div class="content-warning-dialog__actions">
+            <button
+              type="button"
+              class="dysi-btn dysi-btn--primary"
+              [disabled]="isApplyingContent()"
+              (click)="confirmContentReplacement(true)"
+            >
+              <i class="fa-solid fa-shield-halved"></i>
+              <span>{{ isApplyingContent() ? 'Processing...' : 'Backup & Proceed' }}</span>
+            </button>
+            <button
+              type="button"
+              class="dysi-btn dysi-btn--danger"
+              [disabled]="isApplyingContent()"
+              (click)="confirmContentReplacement(false)"
+            >
+              <i class="fa-solid fa-bolt"></i>
+              <span>Proceed Without Backup</span>
+            </button>
+            <button
+              type="button"
+              class="dysi-btn dysi-btn--outline"
+              [disabled]="isApplyingContent()"
+              (click)="cancelContentReplacement()"
+            >
+              <span>Cancel</span>
+            </button>
+          </div>
+        </div>
+      </p-dialog>
     </div>
   </section>
   } @else {
