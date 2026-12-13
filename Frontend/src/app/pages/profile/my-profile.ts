@@ -1,23 +1,16 @@
 import { CommonModule } from '@angular/common';
-import { HttpErrorResponse } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Component, HostListener, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { FormArray, FormBuilder, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import {
-  Firestore,
-  collection,
-  collectionData,
-  deleteDoc,
-  doc,
-  docData,
-  query,
-  serverTimestamp,
-  setDoc,
-  where,
-} from '@angular/fire/firestore';
 import { Subscription, firstValueFrom } from 'rxjs';
 
-import { CreateWebsiteProjectRequestDto } from '../../core/models/website-project-request.models';
+import { environment } from '../../../environments/environment';
+import {
+  CreateWebsiteProjectRequestDto,
+  UpdateWebsiteProjectRequestDto,
+  WebsiteProjectRequestResponse,
+} from '../../core/models/website-project-request.models';
 import { WebsiteDataService } from '../../core/services/website-data.service';
 import { WebsiteProjectRequestService } from '../../core/services/website-project-request.service';
 
@@ -104,6 +97,7 @@ export interface ProjectRequirementItem {
 
 export interface UserProfileRequirement {
   uid?: string;
+  projectName?: string;
   fullName: string;
   email: string;
   phoneNumber: string;
@@ -129,10 +123,11 @@ export interface UserProfileRequirement {
 })
 export class MyProfileComponent implements OnInit, OnDestroy {
   private readonly fb = inject(FormBuilder);
-  private readonly firestore = inject(Firestore);
+  private readonly http = inject(HttpClient);
   private readonly websiteData = inject(WebsiteDataService);
   private readonly websiteProjectRequestApi = inject(WebsiteProjectRequestService);
   private readonly router = inject(Router);
+  private readonly profileApiBase = `${environment.apiBaseUrl}/profile`;
 
   readonly user$ = this.websiteData.user$;
   readonly currentStep = signal<1 | 2 | 3 | 4>(1);
@@ -688,6 +683,7 @@ export class MyProfileComponent implements OnInit, OnDestroy {
   });
 
   readonly profileForm = this.fb.nonNullable.group({
+    projectName: ['', [Validators.maxLength(200)]],
     fullName: ['', [Validators.required, Validators.maxLength(150)]],
     email: ['', [Validators.required, Validators.email, Validators.maxLength(200)]],
     phoneNumber: ['', [Validators.required, Validators.maxLength(20)]],
@@ -701,6 +697,7 @@ export class MyProfileComponent implements OnInit, OnDestroy {
     selectedTemplate: ['modern-commerce'],
   });
 
+  private readonly activeProfileDraftId = signal<number | null>(null);
   private readonly subscriptions = new Subscription();
 
   get alternativeDomains(): FormArray {
@@ -732,113 +729,235 @@ export class MyProfileComponent implements OnInit, OnDestroy {
           this.customPhotoUrl.set(user.photoURL);
         }
 
-        // Load user's support conversations from Firestore
-        const supQuery = query(
-          collection(this.firestore, 'support_chats'),
-          where('uid', '==', user.uid),
-        );
-        this.subscriptions.add(
-          (collectionData(supQuery, { idField: 'id' }) as any).subscribe({
-            next: (items: SupportConversation[]) => {
-              this.supportConversations.set(items || []);
-              if (items?.length && !this.selectedConversationId()) {
-                this.selectedConversationId.set(items[0].id);
-              }
-            },
-            error: (err: unknown) => {
-              console.error('Failed to load support conversations:', err);
-            },
-          }),
-        );
-
-        // Load user's projects from Firestore
-        const projQuery = query(
-          collection(this.firestore, 'user_projects'),
-          where('uid', '==', user.uid),
-        );
-        this.subscriptions.add(
-          (collectionData(projQuery, { idField: 'id' }) as any).subscribe({
-            next: (items: UserProjectItem[]) => {
-              this.projects.set(items || []);
-              if (items?.length && !this.selectedProjectId()) {
-                this.selectProject(items[0]);
-              }
-            },
-            error: (err: unknown) => {
-              console.error('Failed to load user projects:', err);
-            },
-          }),
-        );
-
-        // Load user's saved requirements timeline from Firestore
-        const reqQuery = query(
-          collection(this.firestore, 'user_requirements'),
-          where('uid', '==', user.uid),
-        );
-        this.subscriptions.add(
-          (collectionData(reqQuery, { idField: 'id' }) as any).subscribe({
-            next: (items: ProjectRequirementItem[]) => {
-              this.requirements.set(items || []);
-              if (items?.length && !this.selectedRequirementId()) {
-                this.selectRequirement(items[0]);
-              }
-            },
-            error: (err: unknown) => {
-              console.error('Failed to load user requirements:', err);
-            },
-          }),
-        );
-
-        // Load saved profile & project requirement from Firestore
-        const profileRef = doc(this.firestore, 'user_profiles', user.uid);
-        this.subscriptions.add(
-          docData(profileRef).subscribe({
-            next: (data: any) => {
-              if (!data) {
-                if (this.alternativeDomains.length === 0) {
-                  this.addAlternativeDomain('');
-                }
-                return;
-              }
-              this.profileForm.patchValue({
-                fullName: data.fullName || user.displayName || '',
-                email: data.email || user.email || '',
-                phoneNumber: data.phoneNumber || '',
-                contactAddress: data.contactAddress || '',
-                expectedCompletionDate: data.expectedCompletionDate || '',
-                projectBudget: data.projectBudget || '',
-                businessType: data.businessType || 'E-commerce / Online Store',
-                primaryDomain: data.primaryDomain || '',
-                projectDescription: data.projectDescription || '',
-                selectedTemplate: data.selectedTemplate || 'modern-commerce',
-              });
-              if (data.photoURL) {
-                this.customPhotoUrl.set(data.photoURL);
-              }
-              if (data.status === 'submitted' || data.status === 'draft') {
-                this.submissionStatus.set(data.status);
-              }
-
-              this.alternativeDomains.clear();
-              const domains: string[] = Array.isArray(data.alternativeDomains)
-                ? data.alternativeDomains
-                : [];
-              if (domains.length > 0) {
-                domains.forEach((d) => this.alternativeDomains.push(this.fb.nonNullable.control(d)));
-              } else {
-                this.addAlternativeDomain('');
-              }
-            },
-            error: (err) => {
-              console.error('Failed to load profile from Firestore:', err);
-              if (this.alternativeDomains.length === 0) {
-                this.addAlternativeDomain('');
-              }
-            },
-          }),
-        );
+        void this.loadProfileFromApi(user);
+        void this.loadRequirementsFromApi();
+        void this.loadProjectsFromApi();
+        void this.loadSupportChatsFromApi();
       }),
     );
+  }
+
+  private async loadProfileFromApi(user: {
+    uid: string;
+    displayName?: string | null;
+    email?: string | null;
+    photoURL?: string | null;
+  }): Promise<void> {
+    try {
+      const profile = await firstValueFrom(this.http.get<any>(this.profileApiBase));
+      let extra: Partial<UserProfileRequirement> = {};
+      if (profile?.profileDataJson) {
+        try {
+          extra = JSON.parse(profile.profileDataJson);
+        } catch {
+          extra = {};
+        }
+      }
+
+      this.profileForm.patchValue({
+        projectName: extra.projectName || '',
+        fullName: profile?.displayName || extra.fullName || user.displayName || '',
+        email: profile?.email || extra.email || user.email || '',
+        phoneNumber: profile?.phone || extra.phoneNumber || '',
+        contactAddress: profile?.contactAddress || extra.contactAddress || '',
+        expectedCompletionDate: extra.expectedCompletionDate || '',
+        projectBudget: extra.projectBudget || '',
+        businessType: extra.businessType || 'E-commerce / Online Store',
+        primaryDomain: extra.primaryDomain || '',
+        projectDescription: extra.projectDescription || '',
+        selectedTemplate: extra.selectedTemplate || 'modern-commerce',
+      });
+
+      if (profile?.photoUrl || extra.photoURL) {
+        this.customPhotoUrl.set(profile?.photoUrl || extra.photoURL || '');
+      }
+      if (extra.status === 'submitted' || extra.status === 'draft') {
+        this.submissionStatus.set(extra.status);
+      }
+
+      this.alternativeDomains.clear();
+      const domains: string[] = Array.isArray(extra.alternativeDomains)
+        ? extra.alternativeDomains
+        : [];
+      if (domains.length > 0) {
+        domains.forEach((d) => this.alternativeDomains.push(this.fb.nonNullable.control(d)));
+      } else {
+        this.addAlternativeDomain('');
+      }
+    } catch (err) {
+      console.error('Failed to load profile from API:', err);
+      if (this.alternativeDomains.length === 0) {
+        this.addAlternativeDomain('');
+      }
+    }
+  }
+
+  private mapApiRequirement(r: WebsiteProjectRequestResponse): ProjectRequirementItem {
+    const rawStatus = (r.status || 'New').toLowerCase();
+    let mappedStatus: 'draft' | 'submitted' | 'approved' = 'submitted';
+    if (rawStatus === 'draft') {
+      mappedStatus = 'draft';
+    } else if (rawStatus === 'in progress' || rawStatus === 'completed' || rawStatus === 'approved') {
+      mappedStatus = 'approved';
+    }
+
+    return {
+      id: String(r.id),
+      uid: this.currentUid() || '',
+      title:
+        r.title?.trim() ||
+        (r.primaryDomain ? `${r.businessType} (${r.primaryDomain})` : `${r.businessType} Website`),
+      businessType: r.businessType || 'E-commerce / Online Store',
+      primaryDomain: r.primaryDomain || '',
+      alternativeDomains: (r.alternativeDomains || []).map((a) => a.domainName).filter(Boolean),
+      projectDescription: r.projectDescription || '',
+      expectedCompletionDate: r.expectedCompletionDate ? r.expectedCompletionDate.slice(0, 10) : '',
+      projectBudget: r.projectBudget != null ? String(r.projectBudget) : '',
+      status: mappedStatus,
+      createdAt: r.createdAt,
+      updatedAt: r.updatedAt || r.createdAt,
+    };
+  }
+
+  private async loadRequirementsFromApi(preferredId?: string | null): Promise<void> {
+    try {
+      const rows = await firstValueFrom(this.websiteProjectRequestApi.getMine());
+      const mapped = (rows || []).map((r) => this.mapApiRequirement(r));
+      this.requirements.set(mapped);
+
+      const targetId = preferredId ?? this.selectedRequirementId();
+      const found = targetId ? mapped.find((m) => m.id === targetId) : mapped[0];
+      if (found) {
+        this.selectRequirement(found);
+      } else if (mapped.length > 0) {
+        this.selectRequirement(mapped[0]);
+      }
+    } catch (err) {
+      console.error('Failed to load user requirements from API:', err);
+    }
+  }
+
+  private mapApiProjectStatus(status?: string): ProjectStatusType {
+    const normalized = (status || '').toLowerCase();
+    if (normalized === 'in progress') return 'In Progress';
+    if (normalized === 'completed') return 'Completed';
+    if (normalized === 'upgrading') return 'Upgrading';
+    return 'Not Started';
+  }
+
+  private mapApiProject(row: any): UserProjectItem {
+    let data: any = {};
+    if (row?.projectDataJson) {
+      try {
+        data = JSON.parse(row.projectDataJson);
+      } catch {
+        data = {};
+      }
+    }
+    const createdStr = this.toDate(row.createdAt).toLocaleDateString('en-US', {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+    });
+    const updatedStr = this.toDate(row.updatedAt || row.createdAt).toLocaleDateString('en-US', {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+    });
+    return {
+      id: String(row.id),
+      uid: this.currentUid() || '',
+      name: row.name || 'Untitled Project',
+      domain: data.domain || data.primaryDomain || 'www.mywebsite.com',
+      description: data.description || 'Custom website project managed on Dysi.',
+      thumbnailUrl: data.thumbnailUrl || '',
+      status: this.mapApiProjectStatus(row.status),
+      startedDate: data.startedDate || createdStr,
+      expectedCompletion:
+        data.expectedCompletion ||
+        (data.expectedCompletionDate ? String(data.expectedCompletionDate).slice(0, 10) : 'TBD'),
+      lastReleaseDate: data.lastReleaseDate || updatedStr,
+      latestFeature: data.latestFeature || 'Initial project requirement submitted',
+      releases: Array.isArray(data.releases) && data.releases.length
+        ? data.releases
+        : [
+            {
+              version: 'v1.0.0',
+              date: createdStr,
+              title: 'Initial Project Created',
+              changes: ['Project initialized from website requirement'],
+              isCurrent: true,
+            },
+          ],
+      features: Array.isArray(data.features) && data.features.length
+        ? data.features
+        : [
+            { label: 'Requirement analysis & architecture', done: true },
+            { label: 'Responsive homepage & navigation', done: false },
+          ],
+      notes: data.notes || '',
+      updatedAt: row.updatedAt || row.createdAt,
+    };
+  }
+
+  private async loadProjectsFromApi(preferredId?: string | null): Promise<void> {
+    try {
+      const rows = await firstValueFrom(this.http.get<any[]>(`${this.profileApiBase}/projects`));
+      const mapped = (rows || []).map((row) => this.mapApiProject(row));
+      this.projects.set(mapped);
+
+      const targetId = preferredId ?? this.selectedProjectId();
+      const found = targetId ? mapped.find((p) => p.id === targetId) : mapped[0];
+      if (found) {
+        this.selectProject(found);
+      } else if (mapped.length > 0) {
+        this.selectProject(mapped[0]);
+      }
+    } catch (err) {
+      console.error('Failed to load user projects from API:', err);
+    }
+  }
+
+  private mapApiSupportChat(row: any): SupportConversation {
+    let messages: SupportChatMessage[] = [];
+    if (row?.messagesJson) {
+      try {
+        const parsed = JSON.parse(row.messagesJson);
+        if (Array.isArray(parsed)) messages = parsed;
+      } catch {
+        messages = [];
+      }
+    }
+    const st = (row.status || 'open').toLowerCase();
+    const status: 'open' | 'escalated' | 'resolved' =
+      st === 'escalated' ? 'escalated' : st === 'resolved' ? 'resolved' : 'open';
+    return {
+      id: String(row.id),
+      uid: this.currentUid() || '',
+      title: row.subject || 'Support Chat',
+      status,
+      icon: status === 'escalated' ? 'fa-envelope' : 'fa-headset',
+      messages,
+      updatedAt: row.updatedAt || row.createdAt,
+    };
+  }
+
+  private async loadSupportChatsFromApi(preferredId?: string | null): Promise<void> {
+    try {
+      const rows = await firstValueFrom(
+        this.http.get<any[]>(`${this.profileApiBase}/support-chats`),
+      );
+      const mapped = (rows || []).map((r) => this.mapApiSupportChat(r));
+      this.supportConversations.set(mapped);
+      const targetId = preferredId ?? this.selectedConversationId();
+      if (targetId && mapped.some((c) => c.id === targetId)) {
+        this.selectedConversationId.set(targetId);
+      } else if (mapped.length > 0) {
+        this.selectedConversationId.set(mapped[0].id);
+      }
+    } catch (err) {
+      console.error('Failed to load support conversations from API:', err);
+    }
   }
 
   ngOnDestroy(): void {
@@ -1085,32 +1204,29 @@ export class MyProfileComponent implements OnInit, OnDestroy {
   async startNewSupportChat(initialTitle = 'New Support Chat'): Promise<void> {
     const uid = this.currentUid();
     if (!uid) return;
-    const id = `chat_${Date.now().toString(36)}`;
     const nowTime = new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
-    const conv: SupportConversation = {
-      id,
-      uid,
-      title: initialTitle,
-      status: 'open',
-      icon: 'fa-headset',
-      messages: [
-        {
-          id: `msg_${Date.now().toString(36)}`,
-          sender: 'ai',
-          senderName: 'Dysi AI Assistant',
-          text: 'Hello! How can I help you with your Dysi website, templates, or bookings today?',
-          time: nowTime,
-        },
-      ],
-      updatedAt: serverTimestamp(),
-    };
+    const messages: SupportChatMessage[] = [
+      {
+        id: `msg_${Date.now().toString(36)}`,
+        sender: 'ai',
+        senderName: 'Dysi AI Assistant',
+        text: 'Hello! How can I help you with your Dysi website, templates, or bookings today?',
+        time: nowTime,
+      },
+    ];
     try {
-      await setDoc(doc(this.firestore, 'support_chats', id), conv, { merge: true });
-      this.selectedConversationId.set(id);
+      const created = await firstValueFrom(
+        this.http.post<any>(`${this.profileApiBase}/support-chats`, {
+          subject: initialTitle,
+          status: 'open',
+          messagesJson: JSON.stringify(messages),
+        }),
+      );
+      await this.loadSupportChatsFromApi(String(created.id));
       this.supportTab.set('chat');
     } catch (err) {
       console.error('Failed to start support chat:', err);
-      this.showStatus('Could not start chat. Check Firestore permissions.', 'error');
+      this.showStatus('Could not start chat. Please try again.', 'error');
     }
   }
 
@@ -1119,7 +1235,7 @@ export class MyProfileComponent implements OnInit, OnDestroy {
     const text = this.supportMessageInput().trim();
     if (!uid || !text) return;
 
-    let conv = this.selectedConversation();
+    const conv = this.selectedConversation();
     const nowTime = new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
     const userMsg: SupportChatMessage = {
       id: `msg_${Date.now().toString(36)}_u`,
@@ -1137,7 +1253,6 @@ export class MyProfileComponent implements OnInit, OnDestroy {
       time: nowTime,
     };
 
-    const id = conv?.id || `chat_${Date.now().toString(36)}`;
     const title =
       conv && conv.title !== 'New Support Chat'
         ? conv.title
@@ -1145,20 +1260,29 @@ export class MyProfileComponent implements OnInit, OnDestroy {
           ? text.slice(0, 32) + '...'
           : text;
 
-    const updated: SupportConversation = {
-      id,
-      uid,
-      title,
+    const nextMessages = [...(conv?.messages || []), userMsg, aiReply];
+    const body = {
+      subject: title,
       status: conv?.status || 'open',
-      icon: conv?.icon || 'fa-headset',
-      messages: [...(conv?.messages || []), userMsg, aiReply],
-      updatedAt: serverTimestamp(),
+      messagesJson: JSON.stringify(nextMessages),
     };
 
     this.supportMessageInput.set('');
     try {
-      await setDoc(doc(this.firestore, 'support_chats', id), updated, { merge: true });
-      this.selectedConversationId.set(id);
+      let savedId: string;
+      const numericId = conv ? Number(conv.id) : NaN;
+      if (conv && Number.isFinite(numericId) && numericId > 0) {
+        const updated = await firstValueFrom(
+          this.http.put<any>(`${this.profileApiBase}/support-chats/${numericId}`, body),
+        );
+        savedId = String(updated.id);
+      } else {
+        const created = await firstValueFrom(
+          this.http.post<any>(`${this.profileApiBase}/support-chats`, body),
+        );
+        savedId = String(created.id);
+      }
+      await this.loadSupportChatsFromApi(savedId);
     } catch (err) {
       console.error('Failed to send message:', err);
       this.showStatus('Could not send message.', 'error');
@@ -1168,6 +1292,9 @@ export class MyProfileComponent implements OnInit, OnDestroy {
   async escalateToTeam(): Promise<void> {
     const conv = this.selectedConversation();
     if (!conv) return;
+    const numericId = Number(conv.id);
+    if (!Number.isFinite(numericId) || numericId <= 0) return;
+
     const nowTime = new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
     const teamMsg: SupportChatMessage = {
       id: `msg_${Date.now().toString(36)}_t`,
@@ -1178,15 +1305,14 @@ export class MyProfileComponent implements OnInit, OnDestroy {
     };
 
     try {
-      await setDoc(
-        doc(this.firestore, 'support_chats', conv.id),
-        {
+      await firstValueFrom(
+        this.http.put<any>(`${this.profileApiBase}/support-chats/${numericId}`, {
+          subject: conv.title,
           status: 'escalated',
-          messages: [...(conv.messages || []), teamMsg],
-          updatedAt: serverTimestamp(),
-        },
-        { merge: true },
+          messagesJson: JSON.stringify([...(conv.messages || []), teamMsg]),
+        }),
       );
+      await this.loadSupportChatsFromApi(conv.id);
       this.showStatus('Escalated to Dysi Support Team.', 'success');
     } catch (err) {
       console.error('Escalation failed:', err);
@@ -1198,7 +1324,8 @@ export class MyProfileComponent implements OnInit, OnDestroy {
     if (!list.length) return;
     if (!window.confirm('Clear all support chat history? This cannot be undone.')) return;
     try {
-      await Promise.all(list.map((c) => deleteDoc(doc(this.firestore, 'support_chats', c.id))));
+      await firstValueFrom(this.http.delete(`${this.profileApiBase}/support-chats`));
+      this.supportConversations.set([]);
       this.selectedConversationId.set(null);
       this.showStatus('Support history cleared.', 'info');
     } catch (err) {
@@ -1211,37 +1338,34 @@ export class MyProfileComponent implements OnInit, OnDestroy {
     const subject = this.contactSubject().trim();
     const msg = this.contactMessage().trim();
     if (!uid || !subject || !msg) return;
-    const id = `chat_${Date.now().toString(36)}`;
     const nowTime = new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
-    const conv: SupportConversation = {
-      id,
-      uid,
-      title: subject,
-      status: 'escalated',
-      icon: 'fa-envelope',
-      messages: [
-        {
-          id: `msg_${Date.now().toString(36)}_u`,
-          sender: 'user',
-          senderName: this.profileForm.controls.fullName.value || 'You',
-          text: msg,
-          time: nowTime,
-        },
-        {
-          id: `msg_${Date.now().toString(36)}_t`,
-          sender: 'team',
-          senderName: 'Support Team',
-          text: 'Thanks for reaching out! Your support ticket has been logged and our team will respond shortly.',
-          time: nowTime,
-        },
-      ],
-      updatedAt: serverTimestamp(),
-    };
+    const messages: SupportChatMessage[] = [
+      {
+        id: `msg_${Date.now().toString(36)}_u`,
+        sender: 'user',
+        senderName: this.profileForm.controls.fullName.value || 'You',
+        text: msg,
+        time: nowTime,
+      },
+      {
+        id: `msg_${Date.now().toString(36)}_t`,
+        sender: 'team',
+        senderName: 'Support Team',
+        text: 'Thanks for reaching out! Your support ticket has been logged and our team will respond shortly.',
+        time: nowTime,
+      },
+    ];
     try {
-      await setDoc(doc(this.firestore, 'support_chats', id), conv, { merge: true });
+      const created = await firstValueFrom(
+        this.http.post<any>(`${this.profileApiBase}/support-chats`, {
+          subject,
+          status: 'escalated',
+          messagesJson: JSON.stringify(messages),
+        }),
+      );
       this.contactSubject.set('');
       this.contactMessage.set('');
-      this.selectedConversationId.set(id);
+      await this.loadSupportChatsFromApi(String(created.id));
       this.supportTab.set('chat');
       this.showStatus('Support ticket submitted!', 'success');
     } catch (err) {
@@ -1278,6 +1402,7 @@ export class MyProfileComponent implements OnInit, OnDestroy {
   resetForm(): void {
     const email = this.profileForm.controls.email.value;
     this.profileForm.reset({
+      projectName: '',
       fullName: '',
       email,
       phoneNumber: '',
@@ -1289,6 +1414,7 @@ export class MyProfileComponent implements OnInit, OnDestroy {
       projectDescription: '',
       selectedTemplate: 'modern-commerce',
     });
+    this.activeProfileDraftId.set(null);
     this.alternativeDomains.clear();
     this.addAlternativeDomain('');
     this.showStatus('Form fields cleared.', 'info');
@@ -1316,85 +1442,117 @@ export class MyProfileComponent implements OnInit, OnDestroy {
         .map((d) => d.trim())
         .filter(Boolean);
 
-      let apiMessage = 'Project requirement submitted successfully!';
-      let createdProjectId: number | null = null;
+      const resolvedProjectName =
+        raw.projectName.trim() ||
+        (raw.primaryDomain.trim()
+          ? `${raw.businessType.trim()} (${raw.primaryDomain.trim()})`
+          : `${raw.businessType.trim()} Website`);
 
-      if (status === 'submitted') {
-        const apiDto: CreateWebsiteProjectRequestDto = {
-          fullName: raw.fullName.trim(),
-          emailAddress: raw.email.trim(),
-          phoneNumber: raw.phoneNumber.trim(),
-          contactAddress: raw.contactAddress.trim() || null,
-          businessType: raw.businessType.trim(),
-          primaryDomain: raw.primaryDomain.trim() || null,
-          expectedCompletionDate: raw.expectedCompletionDate.trim() || null,
-          projectBudget: this.parseBudget(raw.projectBudget),
-          projectDescription: raw.projectDescription.trim(),
-          alternativeDomains: cleanAlternativeDomains,
-        };
-
-        const apiResponse = await firstValueFrom(this.websiteProjectRequestApi.create(apiDto));
-        createdProjectId = apiResponse.projectId;
-        apiMessage = apiResponse.message || apiMessage;
-        this.submittedProjectId.set(createdProjectId);
-      }
-
-      const payload: UserProfileRequirement = {
+      const profileExtra: UserProfileRequirement = {
         uid,
-        fullName: raw.fullName,
-        email: raw.email,
-        phoneNumber: raw.phoneNumber,
-        contactAddress: raw.contactAddress,
+        projectName: raw.projectName.trim(),
+        fullName: raw.fullName.trim(),
+        email: raw.email.trim(),
+        phoneNumber: raw.phoneNumber.trim(),
+        contactAddress: raw.contactAddress.trim(),
         photoURL: this.customPhotoUrl(),
         expectedCompletionDate: raw.expectedCompletionDate,
         projectBudget: raw.projectBudget,
         businessType: raw.businessType,
-        primaryDomain: raw.primaryDomain,
+        primaryDomain: raw.primaryDomain.trim(),
         alternativeDomains: cleanAlternativeDomains,
         projectDescription: raw.projectDescription,
         selectedTemplate: raw.selectedTemplate,
         status,
-        updatedAt: serverTimestamp(),
       };
 
-      try {
-        const profileRef = doc(this.firestore, 'user_profiles', uid);
-        await setDoc(profileRef, payload, { merge: true });
+      // 1. Save user profile to SQL Server
+      await firstValueFrom(
+        this.http.put(this.profileApiBase, {
+          displayName: raw.fullName.trim() || null,
+          phone: raw.phoneNumber.trim() || null,
+          photoUrl: this.customPhotoUrl() || null,
+          contactAddress: raw.contactAddress.trim() || null,
+          profileDataJson: JSON.stringify(profileExtra),
+        }),
+      );
 
-        // Also record in user_requirements timeline collection
-        const reqId = this.selectedRequirementId() || `req_${Date.now().toString(36)}`;
-        const reqTitle =
-          raw.primaryDomain
-            ? `${raw.businessType} (${raw.primaryDomain})`
-            : `${raw.businessType} Website`;
-        const reqItem: ProjectRequirementItem = {
-          id: reqId,
-          uid,
-          title: reqTitle,
-          businessType: raw.businessType,
-          primaryDomain: raw.primaryDomain,
-          alternativeDomains: payload.alternativeDomains,
-          projectDescription: raw.projectDescription,
-          expectedCompletionDate: raw.expectedCompletionDate,
-          projectBudget: raw.projectBudget,
-          selectedTemplate: raw.selectedTemplate,
-          status,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        };
-        await setDoc(doc(this.firestore, 'user_requirements', reqId), reqItem, { merge: true });
-        this.selectedRequirementId.set(reqId);
-      } catch (firestoreErr) {
-        if (status === 'draft') {
-          throw firestoreErr;
+      // 2. Create or update the WebsiteProjectRequest in SQL Server (also auto-creates UserProject on create)
+      let apiMessage =
+        status === 'submitted'
+          ? 'Project requirement submitted successfully!'
+          : 'Profile & requirement saved as draft.';
+      let savedProjectId: number | null = this.activeProfileDraftId();
+
+      const hasRequirementData =
+        status === 'submitted' ||
+        Boolean(raw.projectName.trim() || raw.primaryDomain.trim() || raw.projectDescription.trim());
+
+      if (hasRequirementData) {
+        const apiStatus = status === 'draft' ? 'Draft' : 'New';
+        const templateName = this.getSelectedTemplateName();
+
+        if (savedProjectId && savedProjectId > 0) {
+          const updateDto: UpdateWebsiteProjectRequestDto = {
+            projectName: resolvedProjectName,
+            fullName: raw.fullName.trim() || undefined,
+            emailAddress: raw.email.trim() || undefined,
+            phoneNumber: raw.phoneNumber.trim() || undefined,
+            contactAddress: raw.contactAddress.trim() || null,
+            businessType: raw.businessType.trim() || 'Other',
+            primaryDomain: raw.primaryDomain.trim() || null,
+            expectedCompletionDate: raw.expectedCompletionDate.trim() || null,
+            projectBudget: this.parseBudget(raw.projectBudget),
+            projectDescription: raw.projectDescription.trim() || 'Draft project requirement',
+            alternativeDomains: cleanAlternativeDomains,
+            status: apiStatus,
+            templateName,
+          };
+          const updated = await firstValueFrom(
+            this.websiteProjectRequestApi.update(savedProjectId, updateDto),
+          );
+          savedProjectId = updated.id;
+        } else {
+          const apiDto: CreateWebsiteProjectRequestDto = {
+            projectName: resolvedProjectName,
+            fullName: raw.fullName.trim() || 'Dysi Customer',
+            emailAddress: raw.email.trim(),
+            phoneNumber: raw.phoneNumber.trim() || '0000000000',
+            contactAddress: raw.contactAddress.trim() || null,
+            businessType: raw.businessType.trim() || 'Other',
+            primaryDomain: raw.primaryDomain.trim() || null,
+            expectedCompletionDate: raw.expectedCompletionDate.trim() || null,
+            projectBudget: this.parseBudget(raw.projectBudget),
+            projectDescription: raw.projectDescription.trim() || 'Draft project requirement',
+            alternativeDomains: cleanAlternativeDomains,
+            status: apiStatus,
+            templateName,
+          };
+
+          const apiResponse = await firstValueFrom(this.websiteProjectRequestApi.create(apiDto));
+          savedProjectId = apiResponse.projectId;
+          if (status === 'submitted') {
+            apiMessage = apiResponse.message || apiMessage;
+          }
         }
-        console.warn('Saved to Dotnet API, but Firestore sync failed:', firestoreErr);
+
+        if (savedProjectId) {
+          this.submittedProjectId.set(savedProjectId);
+          this.selectedRequirementId.set(String(savedProjectId));
+          this.activeProfileDraftId.set(status === 'draft' ? savedProjectId : null);
+        }
       }
+
+      // 3. Reload My Requirements and My Projects immediately from SQL Server
+      await Promise.all([
+        this.loadRequirementsFromApi(savedProjectId ? String(savedProjectId) : null),
+        this.loadProjectsFromApi(),
+      ]);
 
       this.submissionStatus.set(status);
       if (status === 'submitted') {
         this.currentStep.set(4);
-        const refSuffix = createdProjectId ? ` (Reference ID: #${createdProjectId})` : '';
+        const refSuffix = savedProjectId ? ` (Reference ID: #${savedProjectId})` : '';
         this.showStatus(`${apiMessage}${refSuffix}`, 'success');
       } else {
         this.showStatus('Profile & requirement saved as draft.', 'success');
@@ -1433,15 +1591,14 @@ export class MyProfileComponent implements OnInit, OnDestroy {
   }
 
   startNewRequirement(): void {
-    const newId = `req_${Date.now().toString(36)}`;
-    this.selectedRequirementId.set(newId);
-    this.reqEditorTitle.set('New Website Requirement');
+    this.selectedRequirementId.set(null);
+    this.reqEditorTitle.set('');
     this.reqEditorBusinessType.set('E-commerce / Online Store');
     this.reqEditorPrimaryDomain.set('');
     this.reqEditorAltDomains.set('');
     this.reqEditorDescription.set('');
     this.activeSidebarItem.set('requirements');
-    this.showStatus('Started a new requirement draft. Fill in details and save.', 'info');
+    this.showStatus('Started a new requirement. Enter a Project Name and details, then save.', 'info');
   }
 
   applyReqFormat(action: 'bold' | 'italic' | 'underline' | 'bullet' | 'clear'): void {
@@ -1480,35 +1637,84 @@ export class MyProfileComponent implements OnInit, OnDestroy {
   async saveSelectedRequirement(status: 'draft' | 'submitted'): Promise<void> {
     const uid = this.currentUid();
     if (!uid) return;
-    const id = this.selectedRequirementId() || `req_${Date.now().toString(36)}`;
+
+    const description = this.reqEditorDescription().trim();
+    if (status === 'submitted' && !description) {
+      this.showStatus('Please enter a Project Requirement / Description before submitting.', 'error');
+      return;
+    }
+
     this.isSaving.set(true);
     try {
       const altDomains = this.reqEditorAltDomains()
         .split(',')
         .map((d) => d.trim())
         .filter(Boolean);
-      const existing = this.requirements().find((r) => r.id === id);
-      const payload: ProjectRequirementItem = {
-        id,
-        uid,
-        title: this.reqEditorTitle().trim() || `${this.reqEditorBusinessType()} Website`,
-        businessType: this.reqEditorBusinessType(),
-        primaryDomain: this.reqEditorPrimaryDomain().trim(),
-        alternativeDomains: altDomains,
-        projectDescription: this.reqEditorDescription(),
-        status,
-        createdAt: existing?.createdAt || serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      };
-      await setDoc(doc(this.firestore, 'user_requirements', id), payload, { merge: true });
-      this.selectedRequirementId.set(id);
+
+      const raw = this.profileForm.getRawValue();
+      const projectName =
+        this.reqEditorTitle().trim() ||
+        (this.reqEditorPrimaryDomain().trim()
+          ? `${this.reqEditorBusinessType()} (${this.reqEditorPrimaryDomain().trim()})`
+          : `${this.reqEditorBusinessType()} Website`);
+      const apiStatus = status === 'draft' ? 'Draft' : 'New';
+      const existingIdStr = this.selectedRequirementId();
+      const numericId = existingIdStr ? Number(existingIdStr) : NaN;
+      const isExisting = Number.isFinite(numericId) && numericId > 0 && this.requirements().some((r) => r.id === existingIdStr);
+
+      let savedId: string;
+      if (isExisting) {
+        const updateDto: UpdateWebsiteProjectRequestDto = {
+          projectName,
+          fullName: raw.fullName.trim() || undefined,
+          emailAddress: raw.email.trim() || undefined,
+          phoneNumber: raw.phoneNumber.trim() || undefined,
+          contactAddress: raw.contactAddress.trim() || null,
+          businessType: this.reqEditorBusinessType(),
+          primaryDomain: this.reqEditorPrimaryDomain().trim() || null,
+          projectDescription: description || 'Draft project requirement',
+          alternativeDomains: altDomains,
+          status: apiStatus,
+          templateName: this.getSelectedTemplateName(),
+        };
+        const updated = await firstValueFrom(
+          this.websiteProjectRequestApi.update(numericId, updateDto),
+        );
+        savedId = String(updated.id);
+      } else {
+        const createDto: CreateWebsiteProjectRequestDto = {
+          projectName,
+          fullName: raw.fullName.trim() || 'Dysi Customer',
+          emailAddress: raw.email.trim(),
+          phoneNumber: raw.phoneNumber.trim() || '0000000000',
+          contactAddress: raw.contactAddress.trim() || null,
+          businessType: this.reqEditorBusinessType(),
+          primaryDomain: this.reqEditorPrimaryDomain().trim() || null,
+          expectedCompletionDate: raw.expectedCompletionDate.trim() || null,
+          projectBudget: this.parseBudget(raw.projectBudget),
+          projectDescription: description || 'Draft project requirement',
+          alternativeDomains: altDomains,
+          status: apiStatus,
+          templateName: this.getSelectedTemplateName(),
+        };
+        const created = await firstValueFrom(this.websiteProjectRequestApi.create(createDto));
+        savedId = String(created.projectId);
+      }
+
+      await Promise.all([
+        this.loadRequirementsFromApi(savedId),
+        this.loadProjectsFromApi(),
+      ]);
+
       this.showStatus(
-        status === 'submitted' ? 'Requirement submitted successfully!' : 'Requirement saved as draft.',
+        status === 'submitted'
+          ? 'Requirement saved and added to My Projects!'
+          : 'Requirement saved as draft.',
         'success',
       );
     } catch (err) {
       console.error('Failed to save requirement:', err);
-      this.showStatus('Failed to save requirement. Check Firestore permissions.', 'error');
+      this.showStatus(this.extractSaveErrorMessage(err, status), 'error');
     } finally {
       this.isSaving.set(false);
     }
@@ -1517,11 +1723,14 @@ export class MyProfileComponent implements OnInit, OnDestroy {
   async deleteRequirement(item: ProjectRequirementItem, event: Event): Promise<void> {
     event.stopPropagation();
     if (!window.confirm(`Delete "${item.title}"?`)) return;
+    const numericId = Number(item.id);
+    if (!Number.isFinite(numericId) || numericId <= 0) return;
     try {
-      await deleteDoc(doc(this.firestore, 'user_requirements', item.id));
+      await firstValueFrom(this.websiteProjectRequestApi.delete(numericId));
       if (this.selectedRequirementId() === item.id) {
         this.selectedRequirementId.set(null);
       }
+      await this.loadRequirementsFromApi();
       this.showStatus('Requirement deleted.', 'info');
     } catch (err) {
       console.error('Failed to delete requirement:', err);
@@ -1556,18 +1765,44 @@ export class MyProfileComponent implements OnInit, OnDestroy {
     this.showAddReleaseForm.set(false);
   }
 
+  private buildProjectApiPayload(proj: UserProjectItem): {
+    name: string;
+    businessType: string;
+    templateName: string;
+    status: string;
+    projectDataJson: string;
+  } {
+    return {
+      name: proj.name,
+      businessType: 'Custom Website',
+      templateName: this.getSelectedTemplateName(),
+      status: proj.status,
+      projectDataJson: JSON.stringify({
+        domain: proj.domain,
+        description: proj.description,
+        thumbnailUrl: proj.thumbnailUrl || '',
+        startedDate: proj.startedDate,
+        expectedCompletion: proj.expectedCompletion,
+        lastReleaseDate: proj.lastReleaseDate,
+        latestFeature: proj.latestFeature,
+        releases: proj.releases,
+        features: proj.features,
+        notes: proj.notes,
+      }),
+    };
+  }
+
   async createProject(): Promise<void> {
     const uid = this.currentUid();
     if (!uid || this.newProjectForm.invalid) return;
     const val = this.newProjectForm.getRawValue();
-    const id = `proj_${Date.now().toString(36)}`;
     const todayStr = new Date().toLocaleDateString('en-US', {
       month: 'short',
       day: 'numeric',
       year: 'numeric',
     });
-    const newProj: UserProjectItem = {
-      id,
+    const draftProj: UserProjectItem = {
+      id: '',
       uid,
       name: val.name.trim(),
       domain: val.domain.trim() || 'www.mywebsite.com',
@@ -1592,11 +1827,12 @@ export class MyProfileComponent implements OnInit, OnDestroy {
         { label: 'Admin CMS & content management', done: false },
       ],
       notes: '',
-      updatedAt: serverTimestamp(),
     };
 
     try {
-      await setDoc(doc(this.firestore, 'user_projects', id), newProj, { merge: true });
+      const created = await firstValueFrom(
+        this.http.post<any>(`${this.profileApiBase}/projects`, this.buildProjectApiPayload(draftProj)),
+      );
       this.newProjectForm.reset({
         name: '',
         domain: '',
@@ -1606,17 +1842,20 @@ export class MyProfileComponent implements OnInit, OnDestroy {
         expectedCompletion: '',
       });
       this.showNewProjectForm.set(false);
-      this.selectProject(newProj);
+      await this.loadProjectsFromApi(String(created.id));
       this.showStatus('New project created successfully!', 'success');
     } catch (err) {
       console.error('Failed to create project:', err);
-      this.showStatus('Could not create project. Check Firestore permissions.', 'error');
+      this.showStatus('Could not create project. Please try again.', 'error');
     }
   }
 
   async addProjectRelease(): Promise<void> {
     const proj = this.selectedProject();
     if (!proj || this.newReleaseForm.invalid) return;
+    const numericId = Number(proj.id);
+    if (!Number.isFinite(numericId) || numericId <= 0) return;
+
     const val = this.newReleaseForm.getRawValue();
     const todayStr = new Date().toLocaleDateString('en-US', {
       month: 'short',
@@ -1638,19 +1877,23 @@ export class MyProfileComponent implements OnInit, OnDestroy {
       ...(proj.releases || []).map((r) => ({ ...r, isCurrent: false })),
     ];
 
+    const updatedProj: UserProjectItem = {
+      ...proj,
+      releases: updatedReleases,
+      lastReleaseDate: todayStr,
+      latestFeature: val.title.trim(),
+    };
+
     try {
-      await setDoc(
-        doc(this.firestore, 'user_projects', proj.id),
-        {
-          releases: updatedReleases,
-          lastReleaseDate: todayStr,
-          latestFeature: val.title.trim(),
-          updatedAt: serverTimestamp(),
-        },
-        { merge: true },
+      await firstValueFrom(
+        this.http.put<any>(
+          `${this.profileApiBase}/projects/${numericId}`,
+          this.buildProjectApiPayload(updatedProj),
+        ),
       );
       this.newReleaseForm.reset({ version: '', title: '', changesText: '' });
       this.showAddReleaseForm.set(false);
+      await this.loadProjectsFromApi(proj.id);
       this.showStatus('Release added to project history.', 'success');
     } catch (err) {
       console.error(err);
@@ -1661,18 +1904,25 @@ export class MyProfileComponent implements OnInit, OnDestroy {
   async saveProjectDetails(): Promise<void> {
     const proj = this.selectedProject();
     if (!proj) return;
+    const numericId = Number(proj.id);
+    if (!Number.isFinite(numericId) || numericId <= 0) return;
+
+    const updatedProj: UserProjectItem = {
+      ...proj,
+      status: this.editProjStatus(),
+      domain: this.editProjDomain().trim(),
+      expectedCompletion: this.editProjExpectedDate().trim(),
+      description: this.editProjDescription().trim(),
+    };
+
     try {
-      await setDoc(
-        doc(this.firestore, 'user_projects', proj.id),
-        {
-          status: this.editProjStatus(),
-          domain: this.editProjDomain().trim(),
-          expectedCompletion: this.editProjExpectedDate().trim(),
-          description: this.editProjDescription().trim(),
-          updatedAt: serverTimestamp(),
-        },
-        { merge: true },
+      await firstValueFrom(
+        this.http.put<any>(
+          `${this.profileApiBase}/projects/${numericId}`,
+          this.buildProjectApiPayload(updatedProj),
+        ),
       );
+      await this.loadProjectsFromApi(proj.id);
       this.showStatus('Project details updated.', 'success');
     } catch (err) {
       console.error(err);
@@ -1684,14 +1934,22 @@ export class MyProfileComponent implements OnInit, OnDestroy {
     const proj = this.selectedProject();
     const label = this.newFeatureText().trim();
     if (!proj || !label) return;
-    const updated = [...(proj.features || []), { label, done: false }];
+    const numericId = Number(proj.id);
+    if (!Number.isFinite(numericId) || numericId <= 0) return;
+
+    const updatedProj: UserProjectItem = {
+      ...proj,
+      features: [...(proj.features || []), { label, done: false }],
+    };
     try {
-      await setDoc(
-        doc(this.firestore, 'user_projects', proj.id),
-        { features: updated, updatedAt: serverTimestamp() },
-        { merge: true },
+      await firstValueFrom(
+        this.http.put<any>(
+          `${this.profileApiBase}/projects/${numericId}`,
+          this.buildProjectApiPayload(updatedProj),
+        ),
       );
       this.newFeatureText.set('');
+      await this.loadProjectsFromApi(proj.id);
     } catch (err) {
       console.error(err);
     }
@@ -1700,13 +1958,21 @@ export class MyProfileComponent implements OnInit, OnDestroy {
   async toggleProjectFeature(index: number): Promise<void> {
     const proj = this.selectedProject();
     if (!proj) return;
-    const updated = (proj.features || []).map((f, i) => (i === index ? { ...f, done: !f.done } : f));
+    const numericId = Number(proj.id);
+    if (!Number.isFinite(numericId) || numericId <= 0) return;
+
+    const updatedProj: UserProjectItem = {
+      ...proj,
+      features: (proj.features || []).map((f, i) => (i === index ? { ...f, done: !f.done } : f)),
+    };
     try {
-      await setDoc(
-        doc(this.firestore, 'user_projects', proj.id),
-        { features: updated, updatedAt: serverTimestamp() },
-        { merge: true },
+      await firstValueFrom(
+        this.http.put<any>(
+          `${this.profileApiBase}/projects/${numericId}`,
+          this.buildProjectApiPayload(updatedProj),
+        ),
       );
+      await this.loadProjectsFromApi(proj.id);
     } catch (err) {
       console.error(err);
     }
@@ -1715,12 +1981,21 @@ export class MyProfileComponent implements OnInit, OnDestroy {
   async saveProjectNotes(): Promise<void> {
     const proj = this.selectedProject();
     if (!proj) return;
+    const numericId = Number(proj.id);
+    if (!Number.isFinite(numericId) || numericId <= 0) return;
+
+    const updatedProj: UserProjectItem = {
+      ...proj,
+      notes: this.projectNotesDraft(),
+    };
     try {
-      await setDoc(
-        doc(this.firestore, 'user_projects', proj.id),
-        { notes: this.projectNotesDraft(), updatedAt: serverTimestamp() },
-        { merge: true },
+      await firstValueFrom(
+        this.http.put<any>(
+          `${this.profileApiBase}/projects/${numericId}`,
+          this.buildProjectApiPayload(updatedProj),
+        ),
       );
+      await this.loadProjectsFromApi(proj.id);
       this.showStatus('Project notes saved.', 'success');
     } catch (err) {
       console.error(err);

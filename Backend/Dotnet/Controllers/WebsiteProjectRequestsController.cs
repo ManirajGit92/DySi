@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Dysi.Api.Data;
 using Dysi.Api.DTOs;
 using Dysi.Api.Models;
@@ -34,11 +35,29 @@ public class WebsiteProjectRequestsController : ControllerBase
         CancellationToken ct)
     {
         var user = await _currentUser.GetOrCreateCurrentUserAsync(ct);
+        var now = DateTime.UtcNow;
+
+        var cleanAltDomains = dto.AlternativeDomains
+            .Where(x => !string.IsNullOrWhiteSpace(x))
+            .Select(x => x.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        var resolvedProjectName = !string.IsNullOrWhiteSpace(dto.ProjectName)
+            ? dto.ProjectName.Trim()
+            : (!string.IsNullOrWhiteSpace(dto.PrimaryDomain)
+                ? dto.PrimaryDomain.Trim()
+                : $"{dto.BusinessType.Trim()} Website");
+
+        var initialStatus = string.Equals(dto.Status?.Trim(), "Draft", StringComparison.OrdinalIgnoreCase)
+            ? "Draft"
+            : "New";
 
         var project = new WebsiteProjectRequest
         {
             OwnerUserId = user.Id,
             OwnerFirebaseUid = user.FirebaseUid,
+            Title = resolvedProjectName,
             FullName = dto.FullName.Trim(),
             EmailAddress = dto.EmailAddress.Trim(),
             PhoneNumber = dto.PhoneNumber.Trim(),
@@ -48,17 +67,53 @@ public class WebsiteProjectRequestsController : ControllerBase
             ExpectedCompletionDate = dto.ExpectedCompletionDate,
             ProjectBudget = dto.ProjectBudget,
             ProjectDescription = dto.ProjectDescription.Trim(),
-            AlternativeDomains = dto.AlternativeDomains
-                .Where(x => !string.IsNullOrWhiteSpace(x))
+            Status = initialStatus,
+            CreatedAt = now,
+            UpdatedAt = now,
+            AlternativeDomains = cleanAltDomains
                 .Select(x => new WebsiteProjectAlternativeDomain
                 {
-                    DomainName = x.Trim()
+                    DomainName = x
                 })
                 .ToList()
         };
 
-        _context.WebsiteProjectRequests.Add(project);
-        await _context.SaveChangesAsync(ct);
+        UserProject? userProject = null;
+        var strategy = _context.Database.CreateExecutionStrategy();
+        await strategy.ExecuteAsync(async () =>
+        {
+            await using var tx = await _context.Database.BeginTransactionAsync(ct);
+
+            _context.WebsiteProjectRequests.Add(project);
+            await _context.SaveChangesAsync(ct);
+
+            userProject = new UserProject
+            {
+                OwnerUserId = user.Id,
+                OwnerFirebaseUid = user.FirebaseUid,
+                Name = resolvedProjectName,
+                BusinessType = project.BusinessType,
+                TemplateName = string.IsNullOrWhiteSpace(dto.TemplateName)
+                    ? "Custom Website"
+                    : dto.TemplateName.Trim(),
+                Status = initialStatus == "Draft" ? "Draft" : "Planning",
+                ProjectDataJson = JsonSerializer.Serialize(new
+                {
+                    projectRequestId = project.Id,
+                    primaryDomain = project.PrimaryDomain,
+                    description = project.ProjectDescription,
+                    expectedCompletionDate = project.ExpectedCompletionDate,
+                    projectBudget = project.ProjectBudget,
+                    alternativeDomains = cleanAltDomains
+                }),
+                CreatedAt = now,
+                UpdatedAt = now
+            };
+
+            _context.UserProjects.Add(userProject);
+            await _context.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+        });
 
         return CreatedAtAction(
             nameof(GetById),
@@ -67,8 +122,133 @@ public class WebsiteProjectRequestsController : ControllerBase
             {
                 success = true,
                 message = "Project requirement saved successfully.",
-                projectId = project.Id
+                projectId = project.Id,
+                userProjectId = userProject?.Id,
+                projectName = project.Title
             });
+    }
+
+    // PUT: api/WebsiteProjectRequests/1
+    [HttpPut("{id:int}")]
+    [Authorize(Policy = "NotRestricted")]
+    public async Task<IActionResult> Update(
+        int id,
+        [FromBody] UpdateWebsiteProjectRequestDto dto,
+        CancellationToken ct)
+    {
+        var project = await _context.WebsiteProjectRequests
+            .Include(x => x.AlternativeDomains)
+            .Include(x => x.Comments)
+            .FirstOrDefaultAsync(x => x.Id == id, ct);
+
+        if (project == null)
+        {
+            return NotFound(new { message = "Project requirement not found." });
+        }
+
+        if (!_currentUser.OwnsRecord(project.OwnerUserId, project.OwnerFirebaseUid))
+        {
+            return Forbid();
+        }
+
+        var now = DateTime.UtcNow;
+        var cleanAltDomains = dto.AlternativeDomains
+            .Where(x => !string.IsNullOrWhiteSpace(x))
+            .Select(x => x.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        if (!string.IsNullOrWhiteSpace(dto.ProjectName))
+        {
+            project.Title = dto.ProjectName.Trim();
+        }
+        else if (string.IsNullOrWhiteSpace(project.Title))
+        {
+            project.Title = !string.IsNullOrWhiteSpace(dto.PrimaryDomain)
+                ? dto.PrimaryDomain.Trim()
+                : $"{dto.BusinessType.Trim()} Website";
+        }
+
+        if (!string.IsNullOrWhiteSpace(dto.FullName)) project.FullName = dto.FullName.Trim();
+        if (!string.IsNullOrWhiteSpace(dto.EmailAddress)) project.EmailAddress = dto.EmailAddress.Trim();
+        if (!string.IsNullOrWhiteSpace(dto.PhoneNumber)) project.PhoneNumber = dto.PhoneNumber.Trim();
+        if (dto.ContactAddress != null) project.ContactAddress = dto.ContactAddress.Trim();
+
+        project.BusinessType = dto.BusinessType.Trim();
+        project.PrimaryDomain = dto.PrimaryDomain?.Trim();
+        project.ExpectedCompletionDate = dto.ExpectedCompletionDate;
+        project.ProjectBudget = dto.ProjectBudget;
+        project.ProjectDescription = dto.ProjectDescription.Trim();
+
+        if (!string.IsNullOrWhiteSpace(dto.Status))
+        {
+            var requestedStatus = dto.Status.Trim();
+            if ((requestedStatus.Equals("Draft", StringComparison.OrdinalIgnoreCase) ||
+                 requestedStatus.Equals("New", StringComparison.OrdinalIgnoreCase)) &&
+                (project.Status.Equals("Draft", StringComparison.OrdinalIgnoreCase) ||
+                 project.Status.Equals("New", StringComparison.OrdinalIgnoreCase)))
+            {
+                project.Status = requestedStatus.Equals("Draft", StringComparison.OrdinalIgnoreCase)
+                    ? "Draft"
+                    : "New";
+            }
+        }
+
+        project.UpdatedAt = now;
+
+        // Replace alternative domains
+        _context.Set<WebsiteProjectAlternativeDomain>().RemoveRange(project.AlternativeDomains);
+        project.AlternativeDomains = cleanAltDomains
+            .Select(x => new WebsiteProjectAlternativeDomain
+            {
+                ProjectRequestId = project.Id,
+                DomainName = x
+            })
+            .ToList();
+
+        // Keep linked UserProject in sync if present
+        if (project.OwnerUserId.HasValue)
+        {
+            var token = $"\"projectRequestId\":{project.Id}";
+            var linkedUserProject = await _context.UserProjects
+                .FirstOrDefaultAsync(
+                    p => p.OwnerUserId == project.OwnerUserId.Value &&
+                         p.ProjectDataJson != null &&
+                         p.ProjectDataJson.Contains(token),
+                    ct);
+
+            if (linkedUserProject != null)
+            {
+                linkedUserProject.Name = project.Title ?? linkedUserProject.Name;
+                linkedUserProject.BusinessType = project.BusinessType;
+                if (!string.IsNullOrWhiteSpace(dto.TemplateName))
+                {
+                    linkedUserProject.TemplateName = dto.TemplateName.Trim();
+                }
+                if (project.Status == "Draft")
+                {
+                    linkedUserProject.Status = "Draft";
+                }
+                else if (linkedUserProject.Status == "Draft")
+                {
+                    linkedUserProject.Status = "Planning";
+                }
+                linkedUserProject.ProjectDataJson = JsonSerializer.Serialize(new
+                {
+                    projectRequestId = project.Id,
+                    primaryDomain = project.PrimaryDomain,
+                    description = project.ProjectDescription,
+                    expectedCompletionDate = project.ExpectedCompletionDate,
+                    projectBudget = project.ProjectBudget,
+                    alternativeDomains = cleanAltDomains
+                });
+                linkedUserProject.UpdatedAt = now;
+            }
+        }
+
+        await _context.SaveChangesAsync(ct);
+
+        return Ok(project);
     }
 
     // GET: api/WebsiteProjectRequests/my

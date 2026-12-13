@@ -10,6 +10,7 @@ import {
   CreateWebsiteProjectRequestResponse,
   ProjectRequestStatus,
   UpdateProjectStatusResponse,
+  UpdateWebsiteProjectRequestDto,
   WebsiteProjectCommentResponse,
   WebsiteProjectRequestResponse,
 } from '../models/website-project-request.models';
@@ -27,12 +28,27 @@ export class WebsiteProjectRequestService {
     return this.http.post<CreateWebsiteProjectRequestResponse>(this.endpoint, payload);
   }
 
+  getMine(): Observable<WebsiteProjectRequestResponse[]> {
+    return this.http.get<WebsiteProjectRequestResponse[]>(`${this.endpoint}/my`);
+  }
+
   getAll(): Observable<WebsiteProjectRequestResponse[]> {
     return this.http.get<WebsiteProjectRequestResponse[]>(this.endpoint);
   }
 
   getById(id: number): Observable<WebsiteProjectRequestResponse> {
     return this.http.get<WebsiteProjectRequestResponse>(`${this.endpoint}/${id}`);
+  }
+
+  update(
+    id: number,
+    payload: UpdateWebsiteProjectRequestDto,
+  ): Observable<WebsiteProjectRequestResponse> {
+    return this.http.put<WebsiteProjectRequestResponse>(`${this.endpoint}/${id}`, payload);
+  }
+
+  delete(id: number): Observable<void> {
+    return this.http.delete<void>(`${this.endpoint}/${id}`);
   }
 
   updateStatus(
