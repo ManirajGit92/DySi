@@ -1,5 +1,5 @@
 import { AsyncPipe, CommonModule } from '@angular/common';
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
@@ -24,6 +24,12 @@ import {
   defaultHeaderSettings,
   defaultThemeSettings,
 } from '../../core/services/website-data.service';
+import { AgentConfigService } from '../../core/services/agent-config.service';
+import {
+  WEBSITE_TEMPLATES,
+  WebsiteTemplateDefinition,
+  buildTemplateAgentConfigJson,
+} from '../../core/data/website-templates.data';
 import { DynamicSectionComponent } from '../../shared/dynamic-section/dynamic-section';
 import { AgentConfigComponent } from '../admin/agent-config/agent-config';
 
@@ -36,6 +42,7 @@ import { AgentConfigComponent } from '../admin/agent-config/agent-config';
 export class Settings {
   private readonly fb = inject(FormBuilder);
   private readonly websiteData = inject(WebsiteDataService);
+  private readonly agentConfigService = inject(AgentConfigService);
   private readonly router = inject(Router);
 
   readonly user$ = this.websiteData.user$;
@@ -45,7 +52,52 @@ export class Settings {
   readonly themeSettings$ = this.websiteData.themeSettings$;
   readonly footerSettings$ = this.websiteData.footerSettings$;
   readonly headerSettings$ = this.websiteData.headerSettings$;
-  readonly activeTab = signal<'menus' | 'sections' | 'theme' | 'footer' | 'header' | 'agent-config'>('sections');
+  readonly activeTab = signal<
+    'menus' | 'sections' | 'theme' | 'footer' | 'header' | 'templates' | 'history' | 'agent-config'
+  >('sections');
+
+  // Templates & Content History state
+  readonly templates = WEBSITE_TEMPLATES;
+  readonly templateSearch = signal('');
+  readonly selectedTemplateCategory = signal('All');
+  readonly templateCategories = [
+    'All',
+    ...Array.from(new Set(WEBSITE_TEMPLATES.map((t) => t.category))),
+  ];
+  readonly filteredTemplates = computed(() => {
+    const q = this.templateSearch().trim().toLowerCase();
+    const cat = this.selectedTemplateCategory();
+    return this.templates.filter((t) => {
+      if (cat !== 'All' && t.category !== cat) return false;
+      if (!q) return true;
+      return (
+        t.name.toLowerCase().includes(q) ||
+        t.category.toLowerCase().includes(q) ||
+        t.description.toLowerCase().includes(q) ||
+        t.tagline.toLowerCase().includes(q)
+      );
+    });
+  });
+
+  readonly contentHistory = signal<
+    Array<{
+      id: number;
+      label: string;
+      sourceType: string;
+      templateName?: string | null;
+      createdAt: string;
+      hasAgentConfig: boolean;
+    }>
+  >([]);
+  readonly isHistoryLoading = signal(false);
+  readonly isApplyingContent = signal(false);
+  readonly isContentWarningOpen = signal(false);
+  readonly pendingTemplate = signal<WebsiteTemplateDefinition | null>(null);
+  readonly pendingHistoryItem = signal<{
+    id: number;
+    label: string;
+    templateName?: string | null;
+  } | null>(null);
   readonly status = signal('');
   readonly toastMessage = signal('');
   readonly toastType = signal<'success' | 'error'>('success');
@@ -1210,6 +1262,101 @@ export class Settings {
       return JSON.parse(value) as T;
     } catch {
       return fallback;
+    }
+  }
+
+  openHistoryTab(): void {
+    this.activeTab.set('history');
+    void this.loadContentHistory();
+  }
+
+  async loadContentHistory(): Promise<void> {
+    this.isHistoryLoading.set(true);
+    try {
+      const items = await firstValueFrom(this.websiteData.getContentHistory());
+      this.contentHistory.set(items);
+    } finally {
+      this.isHistoryLoading.set(false);
+    }
+  }
+
+  requestApplyTemplate(template: WebsiteTemplateDefinition): void {
+    this.pendingHistoryItem.set(null);
+    this.pendingTemplate.set(template);
+    this.isContentWarningOpen.set(true);
+  }
+
+  requestRestoreHistory(item: { id: number; label: string; templateName?: string | null }): void {
+    this.pendingTemplate.set(null);
+    this.pendingHistoryItem.set(item);
+    this.isContentWarningOpen.set(true);
+  }
+
+  cancelContentReplacement(): void {
+    this.isContentWarningOpen.set(false);
+    this.pendingTemplate.set(null);
+    this.pendingHistoryItem.set(null);
+  }
+
+  async confirmContentReplacement(backupCurrent: boolean): Promise<void> {
+    const template = this.pendingTemplate();
+    const historyItem = this.pendingHistoryItem();
+    if (!template && !historyItem) return;
+
+    this.isApplyingContent.set(true);
+    try {
+      if (template) {
+        await this.websiteData.applyTemplateSnapshot({
+          backupCurrent,
+          backupLabel: `Backup before applying ${template.name}`,
+          templateName: template.name,
+          menus: template.menus,
+          sections: template.sections,
+          theme: template.theme,
+          header: template.header,
+          footer: template.footer,
+          agentConfigJson: buildTemplateAgentConfigJson(template),
+        });
+        this.agentConfigService.refresh();
+        this.showToast(
+          backupCurrent
+            ? `Existing content backed up and "${template.name}" applied.`
+            : `"${template.name}" applied successfully.`,
+          'success',
+        );
+      } else if (historyItem) {
+        await this.websiteData.restoreContentHistory(
+          historyItem.id,
+          backupCurrent,
+          `Backup before restoring "${historyItem.label}"`,
+        );
+        this.agentConfigService.refresh();
+        this.showToast(
+          backupCurrent
+            ? `Previous content backed up and "${historyItem.label}" restored.`
+            : `"${historyItem.label}" restored successfully.`,
+          'success',
+        );
+      }
+      this.cancelContentReplacement();
+      await this.loadContentHistory();
+    } catch (error) {
+      console.error('Failed to apply/restore content:', error);
+      this.showToast('Failed to update content. Please try again.', 'error');
+    } finally {
+      this.isApplyingContent.set(false);
+    }
+  }
+
+  async deleteHistorySnapshot(id: number, event: Event): Promise<void> {
+    event.stopPropagation();
+    try {
+      await this.websiteData.deleteContentHistory(id);
+      this.showToast('History backup deleted.', 'success');
+      await this.loadContentHistory();
+    } catch (error) {
+      console.error(error);
+      this.showToast('Could not delete history backup.', 'error');
     }
   }
 

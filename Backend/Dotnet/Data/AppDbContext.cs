@@ -26,6 +26,7 @@ public class AppDbContext : DbContext
     public DbSet<WebsiteMenu> WebsiteMenus => Set<WebsiteMenu>();
     public DbSet<WebsiteSection> WebsiteSections => Set<WebsiteSection>();
     public DbSet<WebsiteSetting> WebsiteSettings => Set<WebsiteSetting>();
+    public DbSet<ContentHistorySnapshot> ContentHistorySnapshots => Set<ContentHistorySnapshot>();
 
     // Customer workspace
     public DbSet<UserProject> UserProjects => Set<UserProject>();
@@ -173,6 +174,11 @@ public class AppDbContext : DbContext
                 .OnDelete(DeleteBehavior.SetNull);
 
             entity.HasIndex(x => x.ScopeKey).IsUnique();
+        });
+
+        modelBuilder.Entity<ContentHistorySnapshot>(entity =>
+        {
+            entity.HasIndex(x => new { x.ScopeKey, x.CreatedAt });
         });
 
         // Customer Workspace

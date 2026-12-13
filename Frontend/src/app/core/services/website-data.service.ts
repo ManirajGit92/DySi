@@ -726,6 +726,97 @@ export class WebsiteDataService {
     this.refreshCms();
   }
 
+  getContentHistory(): Observable<
+    Array<{
+      id: number;
+      label: string;
+      sourceType: string;
+      templateName?: string | null;
+      createdAt: string;
+      hasAgentConfig: boolean;
+    }>
+  > {
+    const scopeQuery = this.authService.currentUser?.isSuperAdmin ? '?globalScope=true' : '';
+    return this.http.get<any[]>(`${this.cmsBaseUrl}/history${scopeQuery}`).pipe(
+      catchError(() => of([])),
+    );
+  }
+
+  async applyTemplateSnapshot(payload: {
+    backupCurrent: boolean;
+    backupLabel?: string;
+    templateName: string;
+    menus: MenuItem[];
+    sections: WebsiteSection[];
+    theme: ThemeSettings;
+    header: HeaderSettings;
+    footer: FooterSettings;
+    agentConfigJson?: string;
+  }): Promise<void> {
+    const scopeQuery = this.authService.currentUser?.isSuperAdmin ? '?globalScope=true' : '';
+    await firstValueFrom(
+      this.http.post(`${this.cmsBaseUrl}/apply-snapshot${scopeQuery}`, {
+        backupCurrent: payload.backupCurrent,
+        backupLabel: payload.backupLabel,
+        templateName: payload.templateName,
+        menus: payload.menus.map((m) => ({
+          title: m.title,
+          routeKey: m.routeKey || m.sectionId,
+          sectionKey: m.sectionId,
+          sortOrder: Number(m.order) || 0,
+          isVisible: m.isVisible !== false,
+        })),
+        sections: payload.sections.map((s) => ({
+          sectionKey: s.sectionId || s.id || 'section',
+          title: s.title || '',
+          subtitle: s.subtitle || '',
+          description: s.description || '',
+          imageUrl: s.imageUrl || '',
+          buttonText: s.buttonText || '',
+          buttonLink: s.buttonLink || '',
+          backgroundColor: s.backgroundColor || '',
+          textColor: s.textColor || '',
+          fontFamily: s.fontFamily || 'Inter',
+          fontSize: s.fontSize || '16px',
+          layoutType: s.layoutType || 'default',
+          isDarkSection: Boolean(s.isDarkSection),
+          isVisible: s.isVisible !== false,
+          sortOrder: Number(s.order) || 0,
+          bgTransparency: s.bgTransparency ?? null,
+          cardsJson: JSON.stringify(s.cards || []),
+          faqsJson: JSON.stringify(s.faqs || []),
+          galleryJson: JSON.stringify(s.gallery || []),
+          slidesJson: JSON.stringify(s.slides || []),
+        })),
+        themeSettingsJson: JSON.stringify(payload.theme),
+        headerSettingsJson: JSON.stringify(payload.header),
+        footerSettingsJson: JSON.stringify(payload.footer),
+        agentConfigJson: payload.agentConfigJson ?? null,
+      }),
+    );
+    this.menusModifiedInSession = true;
+    this.sectionsModifiedInSession = true;
+    this.refreshCms();
+  }
+
+  async restoreContentHistory(id: number, backupCurrent: boolean, backupLabel?: string): Promise<void> {
+    const scopeQuery = this.authService.currentUser?.isSuperAdmin ? '?globalScope=true' : '';
+    await firstValueFrom(
+      this.http.post(`${this.cmsBaseUrl}/history/${id}/restore${scopeQuery}`, {
+        backupCurrent,
+        backupLabel,
+      }),
+    );
+    this.menusModifiedInSession = true;
+    this.sectionsModifiedInSession = true;
+    this.refreshCms();
+  }
+
+  async deleteContentHistory(id: number): Promise<void> {
+    const scopeQuery = this.authService.currentUser?.isSuperAdmin ? '?globalScope=true' : '';
+    await firstValueFrom(this.http.delete(`${this.cmsBaseUrl}/history/${id}${scopeQuery}`));
+  }
+
   private safeParseJson<T>(raw: string | null | undefined, fallback: T): T {
     if (!raw) return fallback;
     try {

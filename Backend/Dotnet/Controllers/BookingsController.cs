@@ -146,22 +146,31 @@ public class BookingsController : ControllerBase
     [AllowAnonymous]
     public async Task<IActionResult> CompletePayment(int id, [FromBody] CompletePaymentDto dto, CancellationToken ct)
     {
-        await using var tx = await _db.Database.BeginTransactionAsync(ct);
+        var strategy = _db.Database.CreateExecutionStrategy();
+        Booking? updatedBooking = null;
 
-        var booking = await _db.Bookings.FindAsync(new object[] { id }, ct);
-        if (booking == null) return NotFound();
+        await strategy.ExecuteAsync(async () =>
+        {
+            await using var tx = await _db.Database.BeginTransactionAsync(ct);
 
-        booking.PaymentStatus = "Completed";
-        booking.BookingStatus = "Confirmed";
-        booking.UpdatedAt = DateTime.UtcNow;
+            var booking = await _db.Bookings.FindAsync(new object[] { id }, ct);
+            if (booking == null)
+                return;
 
-        var sessionHolds = await _db.SeatHolds.Where(h => h.SessionId == dto.SessionId).ToListAsync(ct);
-        _db.SeatHolds.RemoveRange(sessionHolds);
+            booking.PaymentStatus = "Completed";
+            booking.BookingStatus = "Confirmed";
+            booking.UpdatedAt = DateTime.UtcNow;
 
-        await _db.SaveChangesAsync(ct);
-        await tx.CommitAsync(ct);
+            var sessionHolds = await _db.SeatHolds.Where(h => h.SessionId == dto.SessionId).ToListAsync(ct);
+            _db.SeatHolds.RemoveRange(sessionHolds);
 
-        return Ok(booking);
+            await _db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+            updatedBooking = booking;
+        });
+
+        if (updatedBooking == null) return NotFound();
+        return Ok(updatedBooking);
     }
 
     // GET: api/bookings/occupied-seats (public non-PII seat occupancy projection)

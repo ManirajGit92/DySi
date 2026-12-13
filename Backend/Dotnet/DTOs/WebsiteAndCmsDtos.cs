@@ -142,3 +142,34 @@ public class UpsertWebsiteSettingsDto
     public string? HeaderSettingsJson { get; set; }
     public string? FooterSettingsJson { get; set; }
 }
+
+public class ApplyContentSnapshotDto
+{
+    public bool BackupCurrent { get; set; }
+
+    [MaxLength(250)]
+    public string? BackupLabel { get; set; }
+
+    [MaxLength(150)]
+    public string? TemplateName { get; set; }
+
+    public List<UpsertWebsiteMenuDto> Menus { get; set; } = new();
+
+    public List<UpsertWebsiteSectionDto> Sections { get; set; } = new();
+
+    public string? ThemeSettingsJson { get; set; }
+
+    public string? HeaderSettingsJson { get; set; }
+
+    public string? FooterSettingsJson { get; set; }
+
+    public string? AgentConfigJson { get; set; }
+}
+
+public class RestoreHistorySnapshotDto
+{
+    public bool BackupCurrent { get; set; }
+
+    [MaxLength(250)]
+    public string? BackupLabel { get; set; }
+}

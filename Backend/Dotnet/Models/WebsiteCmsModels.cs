@@ -137,3 +137,39 @@ public class WebsiteSetting
     [JsonIgnore]
     public Website? Website { get; set; }
 }
+
+public class ContentHistorySnapshot
+{
+    public int Id { get; set; }
+
+    public int? OwnerUserId { get; set; }
+
+    [MaxLength(128)]
+    public string? OwnerFirebaseUid { get; set; }
+
+    [Required, MaxLength(128)]
+    public string ScopeKey { get; set; } = "global";
+
+    [Required, MaxLength(250)]
+    public string Label { get; set; } = string.Empty;
+
+    [MaxLength(100)]
+    public string SourceType { get; set; } = "backup";
+
+    [MaxLength(150)]
+    public string? TemplateName { get; set; }
+
+    public string SectionsJson { get; set; } = "[]";
+
+    public string MenusJson { get; set; } = "[]";
+
+    public string? ThemeSettingsJson { get; set; }
+
+    public string? HeaderSettingsJson { get; set; }
+
+    public string? FooterSettingsJson { get; set; }
+
+    public string? AgentConfigJson { get; set; }
+
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+}

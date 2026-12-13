@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Dysi.Api.Data;
 using Dysi.Api.DTOs;
 using Dysi.Api.Models;
@@ -288,6 +289,349 @@ public class WebsiteContentController : ControllerBase
 
         await _db.SaveChangesAsync(ct);
         return Ok(setting);
+    }
+
+    // ── Content History & Template Snapshot Application ──
+
+    [HttpGet("history")]
+    [Authorize(Policy = "Admin")]
+    public async Task<IActionResult> GetHistory([FromQuery] bool globalScope = false, CancellationToken ct = default)
+    {
+        var scopeUid = ResolveWriteScopeUid(globalScope);
+        var scopeKey = scopeUid ?? "global";
+
+        var items = await _db.ContentHistorySnapshots
+            .AsNoTracking()
+            .Where(h => h.ScopeKey == scopeKey)
+            .OrderByDescending(h => h.CreatedAt)
+            .Select(h => new
+            {
+                h.Id,
+                h.Label,
+                h.SourceType,
+                h.TemplateName,
+                h.CreatedAt,
+                hasAgentConfig = !string.IsNullOrWhiteSpace(h.AgentConfigJson)
+            })
+            .ToListAsync(ct);
+
+        return Ok(items);
+    }
+
+    [HttpPost("apply-snapshot")]
+    [Authorize(Policy = "Admin")]
+    public async Task<IActionResult> ApplySnapshot(
+        [FromBody] ApplyContentSnapshotDto dto,
+        [FromQuery] bool globalScope = false,
+        CancellationToken ct = default)
+    {
+        var isGlobal = globalScope && _currentUser.IsSuperAdmin;
+        var scopeUid = isGlobal ? null : (_currentUser.FirebaseUid ?? _currentUser.UserId?.ToString());
+        var scopeKey = scopeUid ?? "global";
+        var ownerUserId = isGlobal ? null : _currentUser.UserId;
+
+        var strategy = _db.Database.CreateExecutionStrategy();
+        ContentHistorySnapshot? backup = null;
+
+        await strategy.ExecuteAsync(async () =>
+        {
+            await using var tx = await _db.Database.BeginTransactionAsync(ct);
+
+            if (dto.BackupCurrent)
+            {
+                backup = await CreateBackupSnapshotAsync(
+                    isGlobal,
+                    scopeUid,
+                    scopeKey,
+                    ownerUserId,
+                    dto.BackupLabel ?? $"Backup before applying {dto.TemplateName ?? "template"}",
+                    dto.TemplateName,
+                    ct);
+            }
+
+            await ReplaceScopeContentAsync(
+                isGlobal,
+                scopeUid,
+                scopeKey,
+                ownerUserId,
+                dto.Menus,
+                dto.Sections,
+                dto.ThemeSettingsJson,
+                dto.HeaderSettingsJson,
+                dto.FooterSettingsJson,
+                dto.AgentConfigJson,
+                ct);
+
+            await _db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+        });
+
+        return Ok(new
+        {
+            success = true,
+            backupId = backup?.Id,
+            templateName = dto.TemplateName
+        });
+    }
+
+    [HttpPost("history/{id:int}/restore")]
+    [Authorize(Policy = "Admin")]
+    public async Task<IActionResult> RestoreHistory(
+        int id,
+        [FromBody] RestoreHistorySnapshotDto dto,
+        [FromQuery] bool globalScope = false,
+        CancellationToken ct = default)
+    {
+        var isGlobal = globalScope && _currentUser.IsSuperAdmin;
+        var scopeUid = isGlobal ? null : (_currentUser.FirebaseUid ?? _currentUser.UserId?.ToString());
+        var scopeKey = scopeUid ?? "global";
+        var ownerUserId = isGlobal ? null : _currentUser.UserId;
+
+        var snapshot = await _db.ContentHistorySnapshots.FirstOrDefaultAsync(h => h.Id == id && h.ScopeKey == scopeKey, ct);
+        if (snapshot == null)
+            return NotFound(new { message = "Content history snapshot not found." });
+
+        var jsonOpts = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
+        var menus = JsonSerializer.Deserialize<List<UpsertWebsiteMenuDto>>(snapshot.MenusJson, jsonOpts) ?? new();
+        var sections = JsonSerializer.Deserialize<List<UpsertWebsiteSectionDto>>(snapshot.SectionsJson, jsonOpts) ?? new();
+
+        var strategy = _db.Database.CreateExecutionStrategy();
+        ContentHistorySnapshot? backup = null;
+
+        await strategy.ExecuteAsync(async () =>
+        {
+            await using var tx = await _db.Database.BeginTransactionAsync(ct);
+
+            if (dto.BackupCurrent)
+            {
+                backup = await CreateBackupSnapshotAsync(
+                    isGlobal,
+                    scopeUid,
+                    scopeKey,
+                    ownerUserId,
+                    dto.BackupLabel ?? $"Backup before restoring '{snapshot.Label}'",
+                    snapshot.TemplateName,
+                    ct);
+            }
+
+            await ReplaceScopeContentAsync(
+                isGlobal,
+                scopeUid,
+                scopeKey,
+                ownerUserId,
+                menus,
+                sections,
+                snapshot.ThemeSettingsJson,
+                snapshot.HeaderSettingsJson,
+                snapshot.FooterSettingsJson,
+                snapshot.AgentConfigJson,
+                ct);
+
+            await _db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+        });
+
+        return Ok(new
+        {
+            success = true,
+            restoredId = snapshot.Id,
+            backupId = backup?.Id
+        });
+    }
+
+    [HttpDelete("history/{id:int}")]
+    [Authorize(Policy = "Admin")]
+    public async Task<IActionResult> DeleteHistory(int id, [FromQuery] bool globalScope = false, CancellationToken ct = default)
+    {
+        var scopeUid = ResolveWriteScopeUid(globalScope);
+        var scopeKey = scopeUid ?? "global";
+
+        var snapshot = await _db.ContentHistorySnapshots.FirstOrDefaultAsync(h => h.Id == id && h.ScopeKey == scopeKey, ct);
+        if (snapshot == null)
+            return NotFound();
+
+        _db.ContentHistorySnapshots.Remove(snapshot);
+        await _db.SaveChangesAsync(ct);
+        return NoContent();
+    }
+
+    private async Task<ContentHistorySnapshot> CreateBackupSnapshotAsync(
+        bool isGlobal,
+        string? scopeUid,
+        string scopeKey,
+        int? ownerUserId,
+        string label,
+        string? templateName,
+        CancellationToken ct)
+    {
+        var currentMenus = await _db.WebsiteMenus.AsNoTracking()
+            .Where(m => isGlobal ? (m.OwnerFirebaseUid == null || m.OwnerFirebaseUid == "") : m.OwnerFirebaseUid == scopeUid)
+            .OrderBy(m => m.SortOrder)
+            .Select(m => new UpsertWebsiteMenuDto
+            {
+                WebsiteId = m.WebsiteId,
+                Title = m.Title,
+                RouteKey = m.RouteKey,
+                SectionKey = m.SectionKey,
+                SortOrder = m.SortOrder,
+                IsVisible = m.IsVisible
+            })
+            .ToListAsync(ct);
+
+        var currentSections = await _db.WebsiteSections.AsNoTracking()
+            .Where(s => isGlobal ? (s.OwnerFirebaseUid == null || s.OwnerFirebaseUid == "") : s.OwnerFirebaseUid == scopeUid)
+            .OrderBy(s => s.SortOrder)
+            .Select(s => new UpsertWebsiteSectionDto
+            {
+                WebsiteId = s.WebsiteId,
+                SectionKey = s.SectionKey,
+                Title = s.Title,
+                Subtitle = s.Subtitle,
+                Description = s.Description,
+                ImageUrl = s.ImageUrl,
+                ButtonText = s.ButtonText,
+                ButtonLink = s.ButtonLink,
+                BackgroundColor = s.BackgroundColor,
+                TextColor = s.TextColor,
+                FontFamily = s.FontFamily,
+                FontSize = s.FontSize,
+                LayoutType = s.LayoutType,
+                IsDarkSection = s.IsDarkSection,
+                IsVisible = s.IsVisible,
+                SortOrder = s.SortOrder,
+                BgTransparency = s.BgTransparency,
+                CardsJson = s.CardsJson,
+                FaqsJson = s.FaqsJson,
+                GalleryJson = s.GalleryJson,
+                SlidesJson = s.SlidesJson
+            })
+            .ToListAsync(ct);
+
+        var currentSettings = await _db.WebsiteSettings.AsNoTracking()
+            .FirstOrDefaultAsync(s => s.ScopeKey == scopeKey, ct);
+        var currentAgent = await _db.AgentConfigs.AsNoTracking()
+            .FirstOrDefaultAsync(a => a.ConfigKey == "global", ct);
+
+        var snapshot = new ContentHistorySnapshot
+        {
+            OwnerUserId = ownerUserId,
+            OwnerFirebaseUid = scopeUid,
+            ScopeKey = scopeKey,
+            Label = label.Length > 250 ? label[..250] : label,
+            SourceType = "backup",
+            TemplateName = templateName,
+            MenusJson = JsonSerializer.Serialize(currentMenus),
+            SectionsJson = JsonSerializer.Serialize(currentSections),
+            ThemeSettingsJson = currentSettings?.ThemeSettingsJson,
+            HeaderSettingsJson = currentSettings?.HeaderSettingsJson,
+            FooterSettingsJson = currentSettings?.FooterSettingsJson,
+            AgentConfigJson = currentAgent?.ConfigJson,
+            CreatedAt = DateTime.UtcNow
+        };
+
+        _db.ContentHistorySnapshots.Add(snapshot);
+        return snapshot;
+    }
+
+    private async Task ReplaceScopeContentAsync(
+        bool isGlobal,
+        string? scopeUid,
+        string scopeKey,
+        int? ownerUserId,
+        List<UpsertWebsiteMenuDto> menus,
+        List<UpsertWebsiteSectionDto> sections,
+        string? themeSettingsJson,
+        string? headerSettingsJson,
+        string? footerSettingsJson,
+        string? agentConfigJson,
+        CancellationToken ct)
+    {
+        var oldMenus = await _db.WebsiteMenus
+            .Where(m => isGlobal ? (m.OwnerFirebaseUid == null || m.OwnerFirebaseUid == "") : m.OwnerFirebaseUid == scopeUid)
+            .ToListAsync(ct);
+        _db.WebsiteMenus.RemoveRange(oldMenus);
+
+        var oldSections = await _db.WebsiteSections
+            .Where(s => isGlobal ? (s.OwnerFirebaseUid == null || s.OwnerFirebaseUid == "") : s.OwnerFirebaseUid == scopeUid)
+            .ToListAsync(ct);
+        _db.WebsiteSections.RemoveRange(oldSections);
+
+        foreach (var dto in menus)
+        {
+            _db.WebsiteMenus.Add(new WebsiteMenu
+            {
+                WebsiteId = dto.WebsiteId,
+                OwnerUserId = ownerUserId,
+                OwnerFirebaseUid = scopeUid,
+                Title = dto.Title.Trim(),
+                RouteKey = dto.RouteKey.Trim(),
+                SectionKey = dto.SectionKey.Trim(),
+                SortOrder = dto.SortOrder,
+                IsVisible = dto.IsVisible,
+                CreatedAt = DateTime.UtcNow,
+                UpdatedAt = DateTime.UtcNow
+            });
+        }
+
+        foreach (var dto in sections)
+        {
+            _db.WebsiteSections.Add(new WebsiteSection
+            {
+                WebsiteId = dto.WebsiteId,
+                OwnerUserId = ownerUserId,
+                OwnerFirebaseUid = scopeUid,
+                SectionKey = dto.SectionKey.Trim(),
+                Title = dto.Title.Trim(),
+                Subtitle = dto.Subtitle.Trim(),
+                Description = dto.Description,
+                ImageUrl = dto.ImageUrl.Trim(),
+                ButtonText = dto.ButtonText.Trim(),
+                ButtonLink = dto.ButtonLink.Trim(),
+                BackgroundColor = dto.BackgroundColor.Trim(),
+                TextColor = dto.TextColor.Trim(),
+                FontFamily = dto.FontFamily.Trim(),
+                FontSize = dto.FontSize.Trim(),
+                LayoutType = dto.LayoutType.Trim(),
+                IsDarkSection = dto.IsDarkSection,
+                IsVisible = dto.IsVisible,
+                SortOrder = dto.SortOrder,
+                BgTransparency = dto.BgTransparency,
+                CardsJson = dto.CardsJson,
+                FaqsJson = dto.FaqsJson,
+                GalleryJson = dto.GalleryJson,
+                SlidesJson = dto.SlidesJson,
+                CreatedAt = DateTime.UtcNow,
+                UpdatedAt = DateTime.UtcNow
+            });
+        }
+
+        var setting = await _db.WebsiteSettings.FirstOrDefaultAsync(s => s.ScopeKey == scopeKey, ct);
+        if (setting == null)
+        {
+            setting = new WebsiteSetting
+            {
+                ScopeKey = scopeKey,
+                OwnerUserId = ownerUserId,
+                OwnerFirebaseUid = scopeUid
+            };
+            _db.WebsiteSettings.Add(setting);
+        }
+        if (themeSettingsJson != null) setting.ThemeSettingsJson = themeSettingsJson;
+        if (headerSettingsJson != null) setting.HeaderSettingsJson = headerSettingsJson;
+        if (footerSettingsJson != null) setting.FooterSettingsJson = footerSettingsJson;
+        setting.UpdatedAt = DateTime.UtcNow;
+
+        if (!string.IsNullOrWhiteSpace(agentConfigJson))
+        {
+            var agent = await _db.AgentConfigs.FirstOrDefaultAsync(a => a.ConfigKey == "global", ct);
+            if (agent == null)
+            {
+                agent = new AgentConfig { ConfigKey = "global" };
+                _db.AgentConfigs.Add(agent);
+            }
+            agent.ConfigJson = agentConfigJson;
+            agent.UpdatedAt = DateTime.UtcNow;
+        }
     }
 
     private string? ResolveWriteScopeUid(bool globalScope)
