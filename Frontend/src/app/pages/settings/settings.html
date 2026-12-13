@@ -1,4 +1,22 @@
 <main class="dysi-manager-page">
+  @if (toastMessage()) {
+  <div
+    class="dysi-floating-toast"
+    [class.dysi-floating-toast--error]="toastType() === 'error'"
+    role="status"
+    aria-live="polite"
+  >
+    <i
+      class="fa-solid"
+      [class.fa-circle-check]="toastType() === 'success'"
+      [class.fa-circle-exclamation]="toastType() === 'error'"
+    ></i>
+    <span>{{ toastMessage() }}</span>
+    <button type="button" class="dysi-floating-toast__close" aria-label="Dismiss notification" (click)="dismissToast()">
+      <i class="fa-solid fa-xmark"></i>
+    </button>
+  </div>
+  }
   @if (user$ | async; as user) {
   <section class="dysi-shell">
     <!-- Left Sidebar -->
@@ -54,11 +72,6 @@
         </button>
 
         <div class="sidebar-divider"></div>
-
-        <button type="button" class="sidebar-nav-btn sidebar-nav-btn--seed" (click)="seedDefaults()">
-          <i class="fa-solid fa-database"></i>
-          <span>Seed Sample Content</span>
-        </button>
 
         <button type="button" class="sidebar-nav-btn" [class.active]="activeTab() === 'agent-config'" (click)="activeTab.set('agent-config')">
           <i class="fa-solid fa-robot"></i>

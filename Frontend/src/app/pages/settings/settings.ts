@@ -47,6 +47,9 @@ export class Settings {
   readonly headerSettings$ = this.websiteData.headerSettings$;
   readonly activeTab = signal<'menus' | 'sections' | 'theme' | 'footer' | 'header' | 'agent-config'>('sections');
   readonly status = signal('');
+  readonly toastMessage = signal('');
+  readonly toastType = signal<'success' | 'error'>('success');
+  private toastTimer: ReturnType<typeof setTimeout> | null = null;
   readonly uploadStatus = signal('');
   readonly excelStatus = signal('');
   readonly previewSection = signal<WebsiteSection | null>(null);
@@ -1210,13 +1213,36 @@ export class Settings {
     }
   }
 
+  showToast(message: string, type: 'success' | 'error' = 'success'): void {
+    this.toastMessage.set(message);
+    this.toastType.set(type);
+    if (this.toastTimer) {
+      clearTimeout(this.toastTimer);
+    }
+    this.toastTimer = setTimeout(() => {
+      this.toastMessage.set('');
+      this.toastTimer = null;
+    }, 3500);
+  }
+
+  dismissToast(): void {
+    if (this.toastTimer) {
+      clearTimeout(this.toastTimer);
+      this.toastTimer = null;
+    }
+    this.toastMessage.set('');
+  }
+
   private async runTask(action: () => Promise<unknown>, success: string): Promise<void> {
     this.status.set('Saving...');
     try {
       await action();
       this.status.set(success);
+      this.showToast(success, 'success');
     } catch (error) {
-      this.status.set('Something went wrong. Check Firebase rules and form values.');
+      const errMsg = 'Something went wrong. Please check your connection and form values.';
+      this.status.set(errMsg);
+      this.showToast(errMsg, 'error');
       console.error(error);
     }
   }
