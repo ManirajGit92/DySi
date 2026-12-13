@@ -93,7 +93,7 @@
         <span class="sidebar-section-label">Quick Access</span>
         <div class="sidebar-section-actions">
           @if (isSuperAdmin$ | async) {
-          <button type="button" routerLink="/super-admin" class="sidebar-quick-btn sidebar-quick-btn--super">
+          <button type="button" routerLink="/official/super-admin" class="sidebar-quick-btn sidebar-quick-btn--super">
             <i class="fa-solid fa-crown"></i>
             <span>Super Admin Portal</span>
           </button>
@@ -180,6 +180,10 @@
                 <span class="pulse-dot"></span>
                 Editing: {{ sectionForm.value.title || 'New Section' }}
               </span>
+              <button class="dysi-btn dysi-btn--outline" type="button" (click)="addNewSection()">
+                <i class="fa-solid fa-plus"></i>
+                <span>Add Section</span>
+              </button>
               <button class="dysi-btn dysi-btn--primary" type="submit">
                 <i class="fa-regular fa-floppy-disk"></i>
                 <span>Save Section</span>
@@ -213,7 +217,7 @@
             <div class="field-group">
               <label for="sec-layout"><i class="fa-solid fa-table-cells-large"></i> Layout</label>
               <div class="select-wrap">
-                <select id="sec-layout" formControlName="layoutType">
+                <select id="sec-layout" formControlName="layoutType" (change)="onLayoutChange($any($event.target).value)">
                   <option value="hero">Hero</option>
                   <option value="about">About</option>
                   <option value="services">Services</option>
@@ -228,15 +232,15 @@
               </div>
             </div>
 
-            <!-- Row 3: Subtitle & Title -->
-            <div class="field-group">
-              <label for="sec-subtitle"><i class="fa-solid fa-font"></i> Subtitle</label>
-              <input id="sec-subtitle" formControlName="subtitle" placeholder="Explore Beautiful Destinations..." />
-            </div>
-
+            <!-- Row 3: Title & Subtitle -->
             <div class="field-group">
               <label for="sec-title"><i class="fa-solid fa-heading"></i> Title</label>
               <input id="sec-title" formControlName="title" placeholder="Welcome to Dysi" />
+            </div>
+
+            <div class="field-group">
+              <label for="sec-subtitle"><i class="fa-solid fa-font"></i> Subtitle</label>
+              <input id="sec-subtitle" formControlName="subtitle" placeholder="Explore Beautiful Destinations..." />
             </div>
 
             <!-- Row 4: Full-width Description with Toolbar -->

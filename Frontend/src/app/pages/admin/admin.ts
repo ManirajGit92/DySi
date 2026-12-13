@@ -59,7 +59,7 @@ export class AdminComponent implements OnDestroy {
   private readonly firestoreService = inject(FirestoreService);
   private readonly websiteData = inject(WebsiteDataService);
 
-  activeTab: string = 'dashboard';
+  activeTab: string = 'settings';
   private readonly subscriptions = new Subscription();
 
   readonly permissions = toSignal(this.websiteData.userSectionsPermission$, {
