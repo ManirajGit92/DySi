@@ -42,6 +42,8 @@ export class WebsiteDataService {
   private readonly cmsBaseUrl = `${environment.apiBaseUrl}/cms`;
   private readonly mediaBaseUrl = `${environment.apiBaseUrl}/media`;
   private readonly cmsRefreshSubject = new BehaviorSubject<number>(0);
+  private menusModifiedInSession = false;
+  private sectionsModifiedInSession = false;
 
   refreshCms(): void {
     this.cmsRefreshSubject.next(this.cmsRefreshSubject.value + 1);
@@ -291,9 +293,11 @@ export class WebsiteDataService {
                 order: m.sortOrder,
                 isVisible: m.isVisible,
               }))
-            : defaultMenus,
+            : this.menusModifiedInSession
+              ? []
+              : defaultMenus,
         ),
-        catchError(() => of(defaultMenus)),
+        catchError(() => of(this.menusModifiedInSession ? [] : defaultMenus)),
       ),
     ),
     shareReplay(1),
@@ -333,9 +337,11 @@ export class WebsiteDataService {
                 gallery: this.safeParseJson(s.galleryJson, []),
                 slides: this.safeParseJson(s.slidesJson, []),
               }))
-            : defaultSections,
+            : this.sectionsModifiedInSession
+              ? []
+              : defaultSections,
         ),
-        catchError(() => of(defaultSections)),
+        catchError(() => of(this.sectionsModifiedInSession ? [] : defaultSections)),
       ),
     ),
     shareReplay(1),
@@ -575,8 +581,25 @@ export class WebsiteDataService {
   }
 
   async deleteMenu(id: string): Promise<void> {
+    this.menusModifiedInSession = true;
     if (/^\d+$/.test(id)) {
       await firstValueFrom(this.http.delete(`${this.cmsBaseUrl}/menus/${id}`));
+    } else {
+      // Deleting a fallback default menu before SQL menus were initialized:
+      // persist the remaining default menus so the deleted one is removed permanently.
+      const remaining = defaultMenus.filter((m) => m.id !== id && m.sectionId !== id);
+      const scopeQuery = this.authService.currentUser?.isSuperAdmin ? '?globalScope=true' : '';
+      for (const menu of remaining) {
+        await firstValueFrom(
+          this.http.post(`${this.cmsBaseUrl}/menus${scopeQuery}`, {
+            title: menu.title,
+            routeKey: menu.routeKey || menu.sectionId,
+            sectionKey: menu.sectionId,
+            sortOrder: Number(menu.order) || 0,
+            isVisible: menu.isVisible !== false,
+          }),
+        );
+      }
     }
     this.refreshCms();
   }
@@ -615,8 +638,38 @@ export class WebsiteDataService {
   }
 
   async deleteSection(id: string): Promise<void> {
+    this.sectionsModifiedInSession = true;
     if (/^\d+$/.test(id)) {
       await firstValueFrom(this.http.delete(`${this.cmsBaseUrl}/sections/${id}`));
+    } else {
+      const remaining = defaultSections.filter((s) => s.id !== id && s.sectionId !== id);
+      const scopeQuery = this.authService.currentUser?.isSuperAdmin ? '?globalScope=true' : '';
+      for (const section of remaining) {
+        await firstValueFrom(
+          this.http.post(`${this.cmsBaseUrl}/sections${scopeQuery}`, {
+            sectionKey: section.sectionId || section.id || 'section',
+            title: section.title || '',
+            subtitle: section.subtitle || '',
+            description: section.description || '',
+            imageUrl: section.imageUrl || '',
+            buttonText: section.buttonText || '',
+            buttonLink: section.buttonLink || '',
+            backgroundColor: section.backgroundColor || '',
+            textColor: section.textColor || '',
+            fontFamily: section.fontFamily || 'Inter',
+            fontSize: section.fontSize || '16px',
+            layoutType: section.layoutType || 'default',
+            isDarkSection: Boolean(section.isDarkSection),
+            isVisible: section.isVisible !== false,
+            sortOrder: Number(section.order) || 0,
+            bgTransparency: section.bgTransparency ?? null,
+            cardsJson: JSON.stringify(section.cards || []),
+            faqsJson: JSON.stringify(section.faqs || []),
+            galleryJson: JSON.stringify(section.gallery || []),
+            slidesJson: JSON.stringify(section.slides || []),
+          }),
+        );
+      }
     }
     this.refreshCms();
   }
