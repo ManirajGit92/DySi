@@ -166,6 +166,170 @@ public class WebsiteProjectRequestsController : ControllerBase
         });
     }
 
+    private async Task<Website> ProvisionWebsiteWithDefaultGuideAsync(
+        WebsiteProjectRequest project,
+        AppUser user,
+        DateTime now,
+        CancellationToken ct)
+    {
+        var existing = await _context.Websites
+            .FirstOrDefaultAsync(w => w.ProjectRequestId == project.Id, ct);
+        if (existing != null)
+        {
+            return existing;
+        }
+
+        var baseSlug = _slugService.DeriveSlugFromDomainOrName(
+            project.PrimaryDomain,
+            !string.IsNullOrWhiteSpace(project.Title) ? project.Title : project.FullName);
+        var uniqueSlug = await _slugService.EnsureUniqueSlugAsync(baseSlug, null, ct);
+
+        var businessName = !string.IsNullOrWhiteSpace(project.Title)
+            ? project.Title.Trim()
+            : project.FullName.Trim();
+
+        var website = new Website
+        {
+            ProjectRequestId = project.Id,
+            OwnerUserId = user.Id,
+            OwnerFirebaseUid = user.FirebaseUid,
+            BusinessName = businessName,
+            BusinessType = project.BusinessType,
+            DomainName = project.PrimaryDomain ?? string.Empty,
+            WebsiteSlug = uniqueSlug,
+            Subdomain = uniqueSlug,
+            NormalizedSubdomain = uniqueSlug,
+            TemplateName = !string.IsNullOrWhiteSpace(project.SelectedTemplateId)
+                ? project.SelectedTemplateId
+                : "default",
+            PrimaryColor = "#2563eb",
+            SiteType = "subdomain",
+            Status = project.Status,
+            DomainStatus = "ACTIVE",
+            IsPublished = true,
+            CreatedAt = now,
+            UpdatedAt = now
+        };
+
+        _context.Websites.Add(website);
+        await _context.SaveChangesAsync(ct);
+
+        // Seed default tenant navigation menus
+        var defaultMenus = new List<WebsiteMenu>
+        {
+            new() { WebsiteId = website.Id, OwnerUserId = user.Id, OwnerFirebaseUid = user.FirebaseUid, Title = "Home", RouteKey = "home", SectionKey = "home", SortOrder = 1, IsVisible = true, CreatedAt = now, UpdatedAt = now },
+            new() { WebsiteId = website.Id, OwnerUserId = user.Id, OwnerFirebaseUid = user.FirebaseUid, Title = "About", RouteKey = "about", SectionKey = "about", SortOrder = 2, IsVisible = true, CreatedAt = now, UpdatedAt = now },
+            new() { WebsiteId = website.Id, OwnerUserId = user.Id, OwnerFirebaseUid = user.FirebaseUid, Title = "Services", RouteKey = "services", SectionKey = "services", SortOrder = 3, IsVisible = true, CreatedAt = now, UpdatedAt = now },
+            new() { WebsiteId = website.Id, OwnerUserId = user.Id, OwnerFirebaseUid = user.FirebaseUid, Title = "Contact", RouteKey = "contact", SectionKey = "contact", SortOrder = 4, IsVisible = true, CreatedAt = now, UpdatedAt = now }
+        };
+        _context.WebsiteMenus.AddRange(defaultMenus);
+
+        var guideCardsJson = JsonSerializer.Serialize(new[]
+        {
+            new { title = "1. Share Your Live Preview Link", description = $"Your website is already live at /{uniqueSlug}. Share this link with your team or customers anytime.", icon = "fa-globe" },
+            new { title = "2. Open Your Admin Editor", description = $"Click Admin in the top navigation bar (or visit /{uniqueSlug}/admin) to log in and manage your website.", icon = "fa-sliders" },
+            new { title = "3. Edit Sections & Content", description = "Inside Settings -> Sections, update titles, subtitles, descriptions, images, and buttons, or click Add Section.", icon = "fa-pen-to-square" },
+            new { title = "4. Customize Menus & Theme", description = "Use the Menus, Theme, Header, and Footer tabs to change navigation links, brand colors, and typography.", icon = "fa-palette" },
+            new { title = "5. Switch Templates Safely", description = "Pick any ready-made template in the Templates tab and back up your previous content in Content History.", icon = "fa-layer-group" },
+            new { title = "6. Launch on Your Custom Domain", description = !string.IsNullOrWhiteSpace(project.PrimaryDomain) ? $"When you are ready to go live, our team will help connect {project.PrimaryDomain}." : "When you are ready to go live, our team will help connect your custom domain.", icon = "fa-rocket" }
+        });
+
+        var defaultSections = new List<WebsiteSection>
+        {
+            new()
+            {
+                WebsiteId = website.Id,
+                OwnerUserId = user.Id,
+                OwnerFirebaseUid = user.FirebaseUid,
+                SectionKey = "home",
+                Title = $"Welcome to {businessName}",
+                Subtitle = "YOUR NEW DYSI WEBSITE IS READY",
+                Description = $"Congratulations! Your website for {businessName} ({project.BusinessType}) has been created at /{uniqueSlug}. Explore the quick-start guide below to learn how to customize every section, menu, and color from your Admin panel.",
+                ButtonText = "Edit This Website (Admin)",
+                ButtonLink = $"/{uniqueSlug}/admin",
+                LayoutType = "hero",
+                IsDarkSection = false,
+                IsVisible = true,
+                SortOrder = 1,
+                CreatedAt = now,
+                UpdatedAt = now
+            },
+            new()
+            {
+                WebsiteId = website.Id,
+                OwnerUserId = user.Id,
+                OwnerFirebaseUid = user.FirebaseUid,
+                SectionKey = "how-to-edit",
+                Title = "How to Use & Edit Your Website",
+                Subtitle = "QUICK START GUIDE",
+                Description = "Follow these simple steps to customize your new website and get it ready for your customers.",
+                LayoutType = "cards",
+                CardsJson = guideCardsJson,
+                IsDarkSection = false,
+                IsVisible = true,
+                SortOrder = 2,
+                CreatedAt = now,
+                UpdatedAt = now
+            },
+            new()
+            {
+                WebsiteId = website.Id,
+                OwnerUserId = user.Id,
+                OwnerFirebaseUid = user.FirebaseUid,
+                SectionKey = "about",
+                Title = $"About {businessName}",
+                Subtitle = "OUR STORY",
+                Description = $"Tell visitors about {businessName}, your mission, and what makes your {project.BusinessType} stand out. You can edit this text anytime from /{uniqueSlug}/admin.",
+                LayoutType = "default",
+                IsDarkSection = false,
+                IsVisible = true,
+                SortOrder = 3,
+                CreatedAt = now,
+                UpdatedAt = now
+            },
+            new()
+            {
+                WebsiteId = website.Id,
+                OwnerUserId = user.Id,
+                OwnerFirebaseUid = user.FirebaseUid,
+                SectionKey = "services",
+                Title = "Our Services",
+                Subtitle = "WHAT WE OFFER",
+                Description = $"Showcase your top {project.BusinessType} offerings here. Open /{uniqueSlug}/admin -> Settings -> Sections to add service cards, pricing, and photos.",
+                LayoutType = "services",
+                IsDarkSection = false,
+                IsVisible = true,
+                SortOrder = 4,
+                CreatedAt = now,
+                UpdatedAt = now
+            },
+            new()
+            {
+                WebsiteId = website.Id,
+                OwnerUserId = user.Id,
+                OwnerFirebaseUid = user.FirebaseUid,
+                SectionKey = "contact",
+                Title = "Contact Us",
+                Subtitle = "GET IN TOUCH",
+                Description = $"Email: {project.EmailAddress} | Phone: {project.PhoneNumber}" +
+                              (!string.IsNullOrWhiteSpace(project.ContactAddress) ? $" | Address: {project.ContactAddress}" : string.Empty),
+                ButtonText = "Open Admin Panel",
+                ButtonLink = $"/{uniqueSlug}/admin",
+                LayoutType = "contact",
+                IsDarkSection = false,
+                IsVisible = true,
+                SortOrder = 5,
+                CreatedAt = now,
+                UpdatedAt = now
+            }
+        };
+
+        _context.WebsiteSections.AddRange(defaultSections);
+        await _context.SaveChangesAsync(ct);
+
+        return website;
+    }
+
     // POST: api/WebsiteProjectRequests
     [HttpPost]
     [Authorize(Policy = "NotRestricted")]
@@ -232,6 +396,7 @@ public class WebsiteProjectRequestsController : ControllerBase
         };
 
         UserProject? userProject = null;
+        Website? provisionedWebsite = null;
         var strategy = _context.Database.CreateExecutionStrategy();
         await strategy.ExecuteAsync(async () =>
         {
@@ -239,6 +404,11 @@ public class WebsiteProjectRequestsController : ControllerBase
 
             _context.WebsiteProjectRequests.Add(project);
             await _context.SaveChangesAsync(ct);
+
+            if (!string.Equals(initialStatus, "Draft", StringComparison.OrdinalIgnoreCase))
+            {
+                provisionedWebsite = await ProvisionWebsiteWithDefaultGuideAsync(project, user, now, ct);
+            }
 
             userProject = new UserProject
             {
@@ -253,6 +423,8 @@ public class WebsiteProjectRequestsController : ControllerBase
                 ProjectDataJson = JsonSerializer.Serialize(new
                 {
                     projectRequestId = project.Id,
+                    websiteId = provisionedWebsite?.Id,
+                    websiteSlug = provisionedWebsite?.WebsiteSlug,
                     primaryDomain = project.PrimaryDomain,
                     description = project.ProjectDescription,
                     expectedCompletionDate = project.ExpectedCompletionDate,
@@ -281,7 +453,9 @@ public class WebsiteProjectRequestsController : ControllerBase
                 userProjectId = userProject?.Id,
                 projectName = project.Title,
                 selectedTemplateId = project.SelectedTemplateId,
-                selectedPlan = project.SelectedPlan
+                selectedPlan = project.SelectedPlan,
+                websiteId = provisionedWebsite?.Id,
+                websiteSlug = provisionedWebsite?.WebsiteSlug
             });
     }
 
@@ -415,6 +589,13 @@ public class WebsiteProjectRequestsController : ControllerBase
         }
 
         await _context.SaveChangesAsync(ct);
+
+        if (!string.Equals(project.Status, "Draft", StringComparison.OrdinalIgnoreCase))
+        {
+            var user = await _currentUser.GetOrCreateCurrentUserAsync(ct);
+            var website = await ProvisionWebsiteWithDefaultGuideAsync(project, user, now, ct);
+            project.WebsiteSlug = website.WebsiteSlug;
+        }
 
         return Ok(project);
     }

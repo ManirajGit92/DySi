@@ -24,22 +24,6 @@ public partial class WebsiteSlugService : IWebsiteSlugService
         "auth",
         "api",
         "assets",
-        "services",
-        "bookticket",
-        "add-feedback",
-        "profile",
-        "gym",
-        "test",
-        "login",
-        "register",
-        "forgot-password",
-        "change-password",
-        "settings",
-        "public",
-        "home",
-        "about",
-        "contact",
-        "products",
         "404",
         "not-found",
         "swagger",
@@ -48,6 +32,7 @@ public partial class WebsiteSlugService : IWebsiteSlugService
 
     private static readonly HashSet<string> PermittedPublicStatuses = new(StringComparer.OrdinalIgnoreCase)
     {
+        "New",
         "In Progress",
         "Completed"
     };

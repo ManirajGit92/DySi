@@ -149,6 +149,8 @@ export class MyProfileComponent implements OnInit, OnDestroy {
   readonly signInProvider = signal<'google' | 'email'>('email');
   readonly submissionStatus = signal<'draft' | 'submitted'>('draft');
   readonly submittedProjectId = signal<number | null>(null);
+  readonly submittedWebsiteSlug = signal<string | null>(null);
+  readonly siteOrigin = typeof window !== 'undefined' ? window.location.origin : '';
 
   // Requirement Scenario Templates & Payment Plans
   readonly requirementTemplates = REQUIREMENT_SCENARIO_TEMPLATES;
@@ -1844,6 +1846,9 @@ export class MyProfileComponent implements OnInit, OnDestroy {
             this.websiteProjectRequestApi.update(savedProjectId, updateDto),
           );
           savedProjectId = updated.id;
+          if (updated.websiteSlug) {
+            this.submittedWebsiteSlug.set(updated.websiteSlug);
+          }
         } else {
           const apiDto: CreateWebsiteProjectRequestDto = {
             projectName: resolvedProjectName,
@@ -1865,6 +1870,9 @@ export class MyProfileComponent implements OnInit, OnDestroy {
 
           const apiResponse = await firstValueFrom(this.websiteProjectRequestApi.create(apiDto));
           savedProjectId = apiResponse.projectId;
+          if (apiResponse.websiteSlug) {
+            this.submittedWebsiteSlug.set(apiResponse.websiteSlug);
+          }
           if (status === 'submitted') {
             apiMessage = apiResponse.message || apiMessage;
           }

@@ -1737,10 +1737,43 @@
           @if (submittedProjectId(); as projectId) {
             <p><strong>Reference ID:</strong> #{{ projectId }}</p>
           }
+
+          @if (submittedWebsiteSlug(); as slug) {
+            <div class="submitted-live-box">
+              <div class="submitted-live-head">
+                <span class="live-dot"></span>
+                <strong>Your Starter Website Is Ready!</strong>
+              </div>
+              <p class="submitted-live-url">
+                Website Link:
+                <a [routerLink]="['/', slug]">{{ siteOrigin }}/{{ slug }}</a>
+              </p>
+              <div class="submitted-live-actions">
+                <a [routerLink]="['/', slug]" class="p-btn p-btn--primary">
+                  <i class="fa-solid fa-arrow-up-right-from-square"></i> Open My Website
+                </a>
+                <a [routerLink]="['/', slug, 'admin']" class="p-btn p-btn--outline">
+                  <i class="fa-solid fa-sliders"></i> Edit My Site (Admin)
+                </a>
+              </div>
+            </div>
+
+            <div class="submitted-guide-box">
+              <h4><i class="fa-solid fa-book-open"></i> Quick Guide: How to Use &amp; Edit Your Website</h4>
+              <ol>
+                <li><strong>View Your Website:</strong> Click <em>Open My Website</em> (or visit <code>/{{ slug }}</code>) to preview your new site with starter pages.</li>
+                <li><strong>Edit Content &amp; Sections:</strong> Click <em>Edit My Site (Admin)</em> (or visit <code>/{{ slug }}/admin</code>) → <strong>Settings → Sections</strong> to update titles, text, images, and buttons.</li>
+                <li><strong>Customize Menus &amp; Theme:</strong> Use <strong>Menus</strong>, <strong>Theme</strong>, <strong>Header</strong>, and <strong>Footer</strong> to personalize your brand colors and navigation.</li>
+                <li><strong>Switch Templates Anytime:</strong> Visit <strong>Templates</strong> in your Admin panel to apply a new design — use <em>Backup &amp; Proceed</em> to save a copy in <strong>Content History</strong>.</li>
+                <li><strong>Go Live on Your Domain:</strong> When you are ready, our team will connect your custom domain ({{ profileForm.controls.primaryDomain.value || 'your chosen domain' }}).</li>
+              </ol>
+            </div>
+          }
+
           <div class="submitted-actions">
             <button type="button" class="p-btn p-btn--outline" (click)="currentStep.set(1)">Edit Profile &amp; Requirement</button>
             <button type="button" class="p-btn p-btn--outline" (click)="activeSidebarItem.set('projects')">View My Projects</button>
-            <a routerLink="/" class="p-btn p-btn--primary">Back to Website</a>
+            <a routerLink="/official" class="p-btn p-btn--outline">Back to DySi Official</a>
           </div>
         </section>
       }

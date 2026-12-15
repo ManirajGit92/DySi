@@ -113,7 +113,7 @@ export class AuthService {
       codeVerifier,
       state,
       nonce,
-      returnUrl: returnUrl || window.location.pathname || '/',
+      returnUrl: returnUrl || '/official/profile',
     };
     sessionStorage.setItem(STORAGE_PKCE_STATE, JSON.stringify(pkce));
 
@@ -165,7 +165,7 @@ export class AuthService {
     const safeReturn =
       pkce.returnUrl && pkce.returnUrl.startsWith('/') && !pkce.returnUrl.startsWith('/auth/')
         ? pkce.returnUrl
-        : '/official/admin';
+        : '/official/profile';
     return safeReturn;
   }
 

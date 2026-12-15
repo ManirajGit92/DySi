@@ -64,6 +64,8 @@ export interface CreateWebsiteProjectRequestResponse {
   projectName?: string | null;
   selectedTemplateId?: string | null;
   selectedPlan?: string | null;
+  websiteId?: number | null;
+  websiteSlug?: string | null;
 }
 
 export interface WebsiteProjectAlternativeDomainResponse {
@@ -97,6 +99,7 @@ export interface WebsiteProjectRequestResponse {
   assignedTo: string | null;
   selectedTemplateId?: string | null;
   selectedPlan?: string | null;
+  websiteSlug?: string | null;
   createdAt: string;
   updatedAt: string | null;
   alternativeDomains: WebsiteProjectAlternativeDomainResponse[];

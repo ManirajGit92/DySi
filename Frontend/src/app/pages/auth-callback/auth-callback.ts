@@ -128,7 +128,7 @@ export class AuthCallbackComponent implements OnInit {
   async retrySignIn(): Promise<void> {
     this.errorMessage.set('');
     try {
-      await this.authService.startGoogleSignIn('/official/admin');
+      await this.authService.startGoogleSignIn('/official/profile');
     } catch (err: any) {
       this.errorMessage.set(err?.message || 'Could not start Google Sign-In.');
     }

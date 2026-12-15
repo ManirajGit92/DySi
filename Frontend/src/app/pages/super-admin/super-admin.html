@@ -253,13 +253,14 @@
                   <button
                     type="button"
                     class="access-pill-btn"
-                    [class.access-pill-btn--allow]="u.isRestricted"
-                    [class.access-pill-btn--restrict]="!u.isRestricted"
+                    [class.access-pill-btn--allow]="!u.isRestricted"
+                    [class.access-pill-btn--restrict]="u.isRestricted"
                     [disabled]="u.email === 'manirajmca.ac@gmail.com'"
+                    [title]="u.isRestricted ? 'User is restricted. Click to allow access.' : 'Access is allowed. Click to restrict user.'"
                     (click)="toggleAccess(u)"
                   >
-                    <i class="fa-solid" [class.fa-check]="u.isRestricted" [class.fa-user-slash]="!u.isRestricted"></i>
-                    <span>{{ u.isRestricted ? 'Allow' : 'Restrict' }}</span>
+                    <i class="fa-solid" [class.fa-check]="!u.isRestricted" [class.fa-user-slash]="u.isRestricted"></i>
+                    <span>{{ u.isRestricted ? 'Restricted' : 'Allowed' }}</span>
                   </button>
                 </td>
               </tr>

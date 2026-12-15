@@ -3877,3 +3877,94 @@
   font-weight: 800;
   color: #6d28d9;
 }
+
+
+/* Step 4 — Live Website Redirect & Quick Start Guide */
+.submitted-live-box {
+  margin: 1.4rem auto 1rem;
+  max-width: 640px;
+  padding: 1.25rem 1.4rem;
+  border-radius: 16px;
+  background: linear-gradient(135deg, #eff6ff, #f5f3ff);
+  border: 1.5px solid rgba(99, 102, 241, 0.28);
+  text-align: center;
+}
+
+.submitted-live-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 1rem;
+  color: #1e1b4b;
+  margin-bottom: 0.5rem;
+
+  .live-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #10b981;
+    box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.22);
+  }
+}
+
+.submitted-live-url {
+  margin: 0.25rem 0 1rem;
+  font-size: 0.92rem;
+  color: #334155;
+
+  a {
+    color: #2563eb;
+    font-weight: 800;
+    text-decoration: underline;
+    word-break: break-all;
+  }
+}
+
+.submitted-live-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.75rem;
+}
+
+.submitted-guide-box {
+  margin: 0 auto 1.4rem;
+  max-width: 640px;
+  padding: 1.15rem 1.4rem;
+  border-radius: 14px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  text-align: left;
+
+  h4 {
+    margin: 0 0 0.7rem;
+    font-size: 0.92rem;
+    font-weight: 800;
+    color: #1e1b4b;
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+
+    i { color: #7c3aed; }
+  }
+
+  ol {
+    margin: 0;
+    padding-left: 1.25rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    font-size: 0.83rem;
+    line-height: 1.5;
+    color: #334155;
+  }
+
+  code {
+    background: #e0e7ff;
+    color: #3730a3;
+    padding: 0.1rem 0.38rem;
+    border-radius: 5px;
+    font-weight: 700;
+    font-size: 0.78rem;
+  }
+}
