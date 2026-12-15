@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Dysi.Api.Data;
 using Dysi.Api.DTOs;
 using Dysi.Api.Models;
@@ -27,6 +28,144 @@ public class WebsiteProjectRequestsController : ControllerBase
         _slugService = slugService;
     }
 
+    private static readonly Regex DomainRegex = new(
+        @"^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+    private static readonly HashSet<string> ReservedDomainStems = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "official", "admin", "super-admin", "superadmin", "api", "auth", "assets", "404"
+    };
+
+    private static string NormalizeDomainHost(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return string.Empty;
+        var host = raw.Trim().ToLowerInvariant();
+        host = Regex.Replace(host, @"^https?://", string.Empty);
+        host = host.Split('/')[0].Split('?')[0].Split('#')[0].Trim();
+        if (host.StartsWith("www.")) host = host[4..];
+        return host.Trim('.');
+    }
+
+    private static string ExtractDomainStem(string normalizedHost)
+    {
+        if (string.IsNullOrWhiteSpace(normalizedHost)) return string.Empty;
+        return normalizedHost.Split('.')[0].Trim().ToLowerInvariant();
+    }
+
+    private async Task<(bool IsValid, bool IsReserved, bool IsAvailable, string? Message)> ValidatePrimaryDomainAsync(
+        string? rawDomain,
+        int? excludeProjectId,
+        CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(rawDomain))
+        {
+            return (true, false, true, null);
+        }
+
+        var normalized = NormalizeDomainHost(rawDomain);
+        if (string.IsNullOrWhiteSpace(normalized) || !DomainRegex.IsMatch(normalized))
+        {
+            return (false, false, false, "Please enter a valid domain name (for example: www.mybusiness.com or mybusiness.in).");
+        }
+
+        var stem = ExtractDomainStem(normalized);
+        if (ReservedDomainStems.Contains(stem) || stem.Equals("official", StringComparison.OrdinalIgnoreCase))
+        {
+            return (false, true, false, "The domain name 'official' is reserved for DySi and cannot be used.");
+        }
+
+        var existingDomains = await _context.WebsiteProjectRequests
+            .AsNoTracking()
+            .Where(x => x.PrimaryDomain != null && x.PrimaryDomain != "" && (!excludeProjectId.HasValue || x.Id != excludeProjectId.Value))
+            .Select(x => x.PrimaryDomain!)
+            .ToListAsync(ct);
+
+        if (existingDomains.Any(d =>
+            string.Equals(NormalizeDomainHost(d), normalized, StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(ExtractDomainStem(NormalizeDomainHost(d)), stem, StringComparison.OrdinalIgnoreCase)))
+        {
+            return (true, false, false, "This domain name is already chosen by another project. Please enter a different domain.");
+        }
+
+        var existingWebsites = await _context.Websites
+            .AsNoTracking()
+            .Where(w => (!excludeProjectId.HasValue || w.ProjectRequestId != excludeProjectId.Value))
+            .Select(w => new { w.DomainName, w.WebsiteSlug })
+            .ToListAsync(ct);
+
+        if (existingWebsites.Any(w =>
+            (!string.IsNullOrWhiteSpace(w.DomainName) && string.Equals(NormalizeDomainHost(w.DomainName), normalized, StringComparison.OrdinalIgnoreCase)) ||
+            (!string.IsNullOrWhiteSpace(w.WebsiteSlug) && string.Equals(w.WebsiteSlug.Trim(), stem, StringComparison.OrdinalIgnoreCase))))
+        {
+            return (true, false, false, "This domain name is already registered on DySi. Please enter a different domain.");
+        }
+
+        return (true, false, true, "Domain name is available.");
+    }
+
+    private async Task<(bool IsAvailable, string? Message)> ValidateProjectNameAsync(
+        string? rawName,
+        int? excludeProjectId,
+        CancellationToken ct)
+    {
+        var trimmed = rawName?.Trim() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(trimmed))
+        {
+            return (false, "Project Name is required.");
+        }
+
+        var lower = trimmed.ToLowerInvariant();
+        var exists = await _context.WebsiteProjectRequests
+            .AsNoTracking()
+            .AnyAsync(x =>
+                x.Title != null &&
+                x.Title.Trim().ToLower() == lower &&
+                (!excludeProjectId.HasValue || x.Id != excludeProjectId.Value),
+                ct);
+
+        if (exists)
+        {
+            return (false, "A project with this name already exists. Please choose a unique Project Name.");
+        }
+
+        return (true, "Project name is available.");
+    }
+
+    // GET: api/WebsiteProjectRequests/check-domain?domain=www.mani.com&excludeId=5
+    [HttpGet("check-domain")]
+    [Authorize(Policy = "NotRestricted")]
+    public async Task<IActionResult> CheckDomain(
+        [FromQuery] string? domain,
+        [FromQuery] int? excludeId,
+        CancellationToken ct)
+    {
+        var result = await ValidatePrimaryDomainAsync(domain, excludeId, ct);
+        return Ok(new
+        {
+            valid = result.IsValid,
+            reserved = result.IsReserved,
+            available = result.IsValid && !result.IsReserved && result.IsAvailable,
+            message = result.Message
+        });
+    }
+
+    // GET: api/WebsiteProjectRequests/check-project-name?name=MyStore&excludeId=5
+    [HttpGet("check-project-name")]
+    [Authorize(Policy = "NotRestricted")]
+    public async Task<IActionResult> CheckProjectName(
+        [FromQuery] string? name,
+        [FromQuery] int? excludeId,
+        CancellationToken ct)
+    {
+        var result = await ValidateProjectNameAsync(name, excludeId, ct);
+        return Ok(new
+        {
+            available = result.IsAvailable,
+            message = result.Message
+        });
+    }
+
     // POST: api/WebsiteProjectRequests
     [HttpPost]
     [Authorize(Policy = "NotRestricted")]
@@ -37,17 +176,29 @@ public class WebsiteProjectRequestsController : ControllerBase
         var user = await _currentUser.GetOrCreateCurrentUserAsync(ct);
         var now = DateTime.UtcNow;
 
+        var nameCheck = await ValidateProjectNameAsync(dto.ProjectName, null, ct);
+        if (!nameCheck.IsAvailable)
+        {
+            return Conflict(new { field = "projectName", message = nameCheck.Message });
+        }
+
+        var domainCheck = await ValidatePrimaryDomainAsync(dto.PrimaryDomain, null, ct);
+        if (!domainCheck.IsValid || domainCheck.IsReserved)
+        {
+            return BadRequest(new { field = "primaryDomain", message = domainCheck.Message });
+        }
+        if (!domainCheck.IsAvailable)
+        {
+            return Conflict(new { field = "primaryDomain", message = domainCheck.Message });
+        }
+
         var cleanAltDomains = dto.AlternativeDomains
             .Where(x => !string.IsNullOrWhiteSpace(x))
             .Select(x => x.Trim())
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
 
-        var resolvedProjectName = !string.IsNullOrWhiteSpace(dto.ProjectName)
-            ? dto.ProjectName.Trim()
-            : (!string.IsNullOrWhiteSpace(dto.PrimaryDomain)
-                ? dto.PrimaryDomain.Trim()
-                : $"{dto.BusinessType.Trim()} Website");
+        var resolvedProjectName = dto.ProjectName.Trim();
 
         var initialStatus = string.Equals(dto.Status?.Trim(), "Draft", StringComparison.OrdinalIgnoreCase)
             ? "Draft"
@@ -67,6 +218,8 @@ public class WebsiteProjectRequestsController : ControllerBase
             ExpectedCompletionDate = dto.ExpectedCompletionDate,
             ProjectBudget = dto.ProjectBudget,
             ProjectDescription = dto.ProjectDescription.Trim(),
+            SelectedTemplateId = dto.SelectedTemplateId?.Trim(),
+            SelectedPlan = string.IsNullOrWhiteSpace(dto.SelectedPlan) ? "free" : dto.SelectedPlan.Trim(),
             Status = initialStatus,
             CreatedAt = now,
             UpdatedAt = now,
@@ -94,7 +247,7 @@ public class WebsiteProjectRequestsController : ControllerBase
                 Name = resolvedProjectName,
                 BusinessType = project.BusinessType,
                 TemplateName = string.IsNullOrWhiteSpace(dto.TemplateName)
-                    ? "Custom Website"
+                    ? (dto.SelectedTemplateId?.Trim() ?? "Custom Website")
                     : dto.TemplateName.Trim(),
                 Status = initialStatus == "Draft" ? "Draft" : "Planning",
                 ProjectDataJson = JsonSerializer.Serialize(new
@@ -104,6 +257,8 @@ public class WebsiteProjectRequestsController : ControllerBase
                     description = project.ProjectDescription,
                     expectedCompletionDate = project.ExpectedCompletionDate,
                     projectBudget = project.ProjectBudget,
+                    selectedTemplateId = project.SelectedTemplateId,
+                    selectedPlan = project.SelectedPlan,
                     alternativeDomains = cleanAltDomains
                 }),
                 CreatedAt = now,
@@ -124,7 +279,9 @@ public class WebsiteProjectRequestsController : ControllerBase
                 message = "Project requirement saved successfully.",
                 projectId = project.Id,
                 userProjectId = userProject?.Id,
-                projectName = project.Title
+                projectName = project.Title,
+                selectedTemplateId = project.SelectedTemplateId,
+                selectedPlan = project.SelectedPlan
             });
     }
 
@@ -151,23 +308,32 @@ public class WebsiteProjectRequestsController : ControllerBase
             return Forbid();
         }
 
+        if (!string.IsNullOrWhiteSpace(dto.ProjectName))
+        {
+            var nameCheck = await ValidateProjectNameAsync(dto.ProjectName, project.Id, ct);
+            if (!nameCheck.IsAvailable)
+            {
+                return Conflict(new { field = "projectName", message = nameCheck.Message });
+            }
+            project.Title = dto.ProjectName.Trim();
+        }
+
+        var domainCheck = await ValidatePrimaryDomainAsync(dto.PrimaryDomain, project.Id, ct);
+        if (!domainCheck.IsValid || domainCheck.IsReserved)
+        {
+            return BadRequest(new { field = "primaryDomain", message = domainCheck.Message });
+        }
+        if (!domainCheck.IsAvailable)
+        {
+            return Conflict(new { field = "primaryDomain", message = domainCheck.Message });
+        }
+
         var now = DateTime.UtcNow;
         var cleanAltDomains = dto.AlternativeDomains
             .Where(x => !string.IsNullOrWhiteSpace(x))
             .Select(x => x.Trim())
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
-
-        if (!string.IsNullOrWhiteSpace(dto.ProjectName))
-        {
-            project.Title = dto.ProjectName.Trim();
-        }
-        else if (string.IsNullOrWhiteSpace(project.Title))
-        {
-            project.Title = !string.IsNullOrWhiteSpace(dto.PrimaryDomain)
-                ? dto.PrimaryDomain.Trim()
-                : $"{dto.BusinessType.Trim()} Website";
-        }
 
         if (!string.IsNullOrWhiteSpace(dto.FullName)) project.FullName = dto.FullName.Trim();
         if (!string.IsNullOrWhiteSpace(dto.EmailAddress)) project.EmailAddress = dto.EmailAddress.Trim();
@@ -179,6 +345,8 @@ public class WebsiteProjectRequestsController : ControllerBase
         project.ExpectedCompletionDate = dto.ExpectedCompletionDate;
         project.ProjectBudget = dto.ProjectBudget;
         project.ProjectDescription = dto.ProjectDescription.Trim();
+        if (dto.SelectedTemplateId != null) project.SelectedTemplateId = dto.SelectedTemplateId.Trim();
+        if (dto.SelectedPlan != null) project.SelectedPlan = dto.SelectedPlan.Trim();
 
         if (!string.IsNullOrWhiteSpace(dto.Status))
         {

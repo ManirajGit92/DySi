@@ -8,6 +8,8 @@ import {
   AssignProjectResponse,
   CreateWebsiteProjectRequestDto,
   CreateWebsiteProjectRequestResponse,
+  DomainCheckResponse,
+  ProjectNameCheckResponse,
   ProjectRequestStatus,
   UpdateProjectStatusResponse,
   UpdateWebsiteProjectRequestDto,
@@ -21,6 +23,18 @@ import {
 export class WebsiteProjectRequestService {
   private readonly http = inject(HttpClient);
   private readonly endpoint = `${environment.apiBaseUrl}/WebsiteProjectRequests`;
+
+  checkDomain(domain: string, excludeId?: number | null): Observable<DomainCheckResponse> {
+    const params: Record<string, string> = { domain };
+    if (excludeId != null && excludeId > 0) params['excludeId'] = String(excludeId);
+    return this.http.get<DomainCheckResponse>(`${this.endpoint}/check-domain`, { params });
+  }
+
+  checkProjectName(name: string, excludeId?: number | null): Observable<ProjectNameCheckResponse> {
+    const params: Record<string, string> = { name };
+    if (excludeId != null && excludeId > 0) params['excludeId'] = String(excludeId);
+    return this.http.get<ProjectNameCheckResponse>(`${this.endpoint}/check-project-name`, { params });
+  }
 
   create(
     payload: CreateWebsiteProjectRequestDto,

@@ -122,28 +122,28 @@
           </div>
         </header>
 
-        <!-- 4-Step Progress Stepper (Profile Flow Only) -->
+        <!-- 4-Step Progress Stepper (Profile Flow Only — navigation allowed via Next/Back buttons only) -->
         @if (activeSidebarItem() !== 'requirements' && activeSidebarItem() !== 'projects' && activeSidebarItem() !== 'templates' && activeSidebarItem() !== 'support') {
-        <div class="stepper-bar" role="tablist">
-          <button type="button" class="step-pill" [class.active]="currentStep() === 1" [class.done]="currentStep() > 1" (click)="currentStep.set(1)">
+        <div class="stepper-bar" role="status" aria-label="Profile submission progress">
+          <div class="step-pill step-pill--locked" [class.active]="currentStep() === 1" [class.done]="currentStep() > 1">
             <span class="step-num"><i class="fa-regular fa-user"></i></span>
             <span>Profile &amp; Requirement</span>
-          </button>
+          </div>
           <i class="fa-solid fa-chevron-right step-sep"></i>
-          <button type="button" class="step-pill" [class.active]="currentStep() === 2" [class.done]="currentStep() > 2" (click)="currentStep.set(2)">
+          <div class="step-pill step-pill--locked" [class.active]="currentStep() === 2" [class.done]="currentStep() > 2">
             <span class="step-num">2</span>
             <span>Select Template</span>
-          </button>
+          </div>
           <i class="fa-solid fa-chevron-right step-sep"></i>
-          <button type="button" class="step-pill" [class.active]="currentStep() === 3" [class.done]="currentStep() > 3" (click)="currentStep.set(3)">
+          <div class="step-pill step-pill--locked" [class.active]="currentStep() === 3" [class.done]="currentStep() > 3">
             <span class="step-num">3</span>
-            <span>Review &amp; Confirm</span>
-          </button>
+            <span>Review &amp; Plan</span>
+          </div>
           <i class="fa-solid fa-chevron-right step-sep"></i>
-          <button type="button" class="step-pill" [class.active]="currentStep() === 4" (click)="currentStep.set(4)">
+          <div class="step-pill step-pill--locked" [class.active]="currentStep() === 4">
             <span class="step-num">4</span>
             <span>Project Submitted</span>
-          </button>
+          </div>
         </div>
         }
 
@@ -392,8 +392,11 @@
                     <button type="button" class="p-btn p-btn--primary p-btn--sm" (click)="generateReqAiDraft()">
                       <i class="fa-solid fa-wand-magic-sparkles"></i> AI Assistant
                     </button>
-                    <button type="button" class="p-btn p-btn--outline p-btn--sm" (click)="useStarterTemplate()">
-                      <i class="fa-regular fa-file-code"></i> Use Template
+                    <button type="button" class="p-btn p-btn--outline p-btn--sm" (click)="openReqTemplateModal('requirement')">
+                      <i class="fa-regular fa-file-code"></i> Req Template
+                    </button>
+                    <button type="button" class="p-btn p-btn--outline p-btn--sm" (click)="openColorfulPreview('requirement')">
+                      <i class="fa-regular fa-eye"></i> Preview
                     </button>
                   </div>
                 </div>
@@ -1337,7 +1340,13 @@
                   <label>Project Budget (in ₹)</label>
                   <div class="p-input-wrap">
                     <i class="fa-solid fa-indian-rupee-sign"></i>
-                    <input formControlName="projectBudget" placeholder="e.g. 75,000" />
+                    <input
+                      formControlName="projectBudget"
+                      inputmode="decimal"
+                      (input)="onBudgetInput($event)"
+                      (blur)="onBudgetBlur()"
+                      placeholder="e.g. 75,000"
+                    />
                   </div>
                 </div>
               </div>
@@ -1354,11 +1363,25 @@
               </div>
 
               <div class="p-field" style="margin-bottom: 1rem;">
-                <label>Project Name</label>
-                <div class="p-input-wrap">
+                <label>Project Name <span class="req">*</span></label>
+                <div class="p-input-wrap" [class.p-input-wrap--error]="projectNameStatus() === 'taken' || projectNameStatus() === 'invalid' || (profileForm.controls.projectName.touched && profileForm.controls.projectName.invalid)">
                   <i class="fa-solid fa-folder-open"></i>
-                  <input formControlName="projectName" placeholder="e.g. Mani Mart Online Store" />
+                  <input
+                    formControlName="projectName"
+                    (input)="onProjectNameInput()"
+                    (blur)="validateProjectNameNow()"
+                    placeholder="e.g. Mani Mart Online Store"
+                  />
                 </div>
+                @if (projectNameStatus() === 'checking') {
+                  <small class="field-hint field-hint--info"><i class="fa-solid fa-spinner fa-spin"></i> {{ projectNameMessage() }}</small>
+                } @else if (projectNameStatus() === 'valid') {
+                  <small class="field-hint field-hint--success"><i class="fa-solid fa-circle-check"></i> {{ projectNameMessage() }}</small>
+                } @else if (projectNameStatus() === 'taken' || projectNameStatus() === 'invalid') {
+                  <small class="field-hint field-hint--error"><i class="fa-solid fa-triangle-exclamation"></i> {{ projectNameMessage() }}</small>
+                } @else if (profileForm.controls.projectName.touched && profileForm.controls.projectName.invalid) {
+                  <small class="field-hint field-hint--error"><i class="fa-solid fa-triangle-exclamation"></i> Project Name is required.</small>
+                }
               </div>
 
               <div class="p-grid-2">
@@ -1376,11 +1399,30 @@
 
                 <div class="p-field">
                   <label>Primary Domain</label>
-                  <div class="p-input-wrap">
+                  <div class="p-input-wrap" [class.p-input-wrap--error]="domainStatus() === 'taken' || domainStatus() === 'reserved' || domainStatus() === 'invalid'">
                     <i class="fa-solid fa-globe"></i>
-                    <input formControlName="primaryDomain" placeholder="www.mybusiness.com" />
+                    <input
+                      formControlName="primaryDomain"
+                      (input)="onPrimaryDomainInput()"
+                      (blur)="validatePrimaryDomainNow()"
+                      placeholder="www.mybusiness.com"
+                    />
                   </div>
+                  @if (domainStatus() === 'checking') {
+                    <small class="field-hint field-hint--info"><i class="fa-solid fa-spinner fa-spin"></i> {{ domainMessage() }}</small>
+                  } @else if (domainStatus() === 'valid') {
+                    <small class="field-hint field-hint--success"><i class="fa-solid fa-circle-check"></i> {{ domainMessage() }}</small>
+                  } @else if (domainStatus() === 'taken' || domainStatus() === 'reserved' || domainStatus() === 'invalid') {
+                    <small class="field-hint field-hint--error"><i class="fa-solid fa-triangle-exclamation"></i> {{ domainMessage() }}</small>
+                  }
                 </div>
+              </div>
+
+              <div class="domain-live-note">
+                <i class="fa-solid fa-circle-info"></i>
+                <span>
+                  While going live with a real domain, your entered domain may not be available publicly. Please add a few alternative domain names below — our team will discuss and finalize the best available domain with you at launch.
+                </span>
               </div>
 
               <div class="alt-domains-section">
@@ -1418,11 +1460,11 @@
                   <button type="button" class="p-btn p-btn--primary p-btn--sm" (click)="generateAiDraft()">
                     <i class="fa-solid fa-wand-magic-sparkles"></i> AI Assistant
                   </button>
-                  <button type="button" class="p-btn p-btn--outline p-btn--sm" (click)="useStarterTemplate()">
-                    <i class="fa-regular fa-file-code"></i> Use Template
+                  <button type="button" class="p-btn p-btn--outline p-btn--sm" (click)="openReqTemplateModal('profile')">
+                    <i class="fa-regular fa-file-code"></i> Req Template
                   </button>
-                  <button type="button" class="p-btn p-btn--outline p-btn--sm" [class.is-active]="isPreviewMode()" (click)="isPreviewMode.set(!isPreviewMode())">
-                    <i class="fa-regular fa-eye"></i> {{ isPreviewMode() ? 'Edit' : 'Preview' }}
+                  <button type="button" class="p-btn p-btn--outline p-btn--sm" (click)="openColorfulPreview('profile')">
+                    <i class="fa-regular fa-eye"></i> Preview
                   </button>
                 </div>
               </div>
@@ -1461,39 +1503,156 @@
         </form>
       }
 
-      <!-- STEP 2: SELECT TEMPLATE -->
+      <!-- STEP 2: SELECT TEMPLATE (Categorized Templates Marketplace) -->
       @if (currentStep() === 2) {
-        <section class="p-card">
-          <div class="p-card-head">
-            <i class="fa-solid fa-layer-group"></i>
-            <h3>Select a Starter Template</h3>
-          </div>
-          <div class="templates-grid">
-            @for (tpl of templates; track tpl.id) {
-              <button
-                type="button"
-                class="template-card"
-                [class.selected]="profileForm.controls.selectedTemplate.value === tpl.id"
-                (click)="selectTemplate(tpl.id)"
-              >
-                <div class="template-banner" [style.background]="tpl.accent">
-                  <i class="fa-solid" [class]="tpl.icon"></i>
-                  @if (profileForm.controls.selectedTemplate.value === tpl.id) {
-                    <span class="tpl-selected-pill"><i class="fa-solid fa-check"></i> Selected</span>
-                  }
+        <section class="tpl-marketplace-grid">
+          <aside class="p-card tpl-themes-card">
+            <div class="tpl-themes-head">
+              <div class="tpl-themes-title">
+                <i class="fa-solid fa-table-cells-large"></i>
+                <h2>Business Themes</h2>
+              </div>
+              <p>Select a business category and pick your starter template.</p>
+            </div>
+
+            <div class="tpl-themes-list">
+              @for (cat of businessThemeCategories; track cat.id) {
+                <button
+                  type="button"
+                  class="tpl-theme-btn"
+                  [class.active]="activeThemeCategory() === cat.id"
+                  (click)="activeThemeCategory.set(cat.id)"
+                >
+                  <span class="tpl-theme-left">
+                    <i class="fa-solid" [class]="cat.icon"></i>
+                    <span>{{ cat.label }}</span>
+                  </span>
+                  <span class="tpl-theme-right">
+                    <span class="tpl-count-pill">{{ getThemeCount(cat.id) }}</span>
+                    @if (activeThemeCategory() === cat.id) {
+                      <i class="fa-solid fa-chevron-right tpl-arrow"></i>
+                    }
+                  </span>
+                </button>
+              }
+            </div>
+          </aside>
+
+          <div class="tpl-gallery-main">
+            <div class="tpl-hero-banner">
+              <div class="tpl-hero-bg" [style.backgroundImage]="'url(' + activeThemeMeta().bannerImg + ')'"></div>
+              <div class="tpl-hero-overlay"></div>
+              <div class="tpl-hero-content">
+                <span class="tpl-hero-icon"><i class="fa-solid" [class]="activeThemeMeta().icon"></i></span>
+                <div>
+                  <h2>{{ activeThemeMeta().id === 'all' ? 'All Website Templates' : (activeThemeMeta().label + ' Templates') }}</h2>
+                  <p>{{ activeThemeMeta().subtitle }}</p>
                 </div>
-                <div class="template-body">
-                  <strong>{{ tpl.name }}</strong>
-                  <span class="tpl-cat">{{ tpl.category }}</span>
-                  <p>{{ tpl.description }}</p>
+              </div>
+            </div>
+
+            <div class="tpl-filter-bar">
+              <div class="tpl-search-box">
+                <i class="fa-solid fa-magnifying-glass"></i>
+                <input
+                  type="search"
+                  [placeholder]="'Search ' + activeThemeMeta().label.toLowerCase() + ' templates...'"
+                  [ngModel]="tplSearchQuery()"
+                  (ngModelChange)="tplSearchQuery.set($event)"
+                />
+              </div>
+
+              <div class="tpl-select-wrap">
+                <i class="fa-solid fa-layer-group"></i>
+                <select [ngModel]="tplStyleFilter()" (ngModelChange)="tplStyleFilter.set($event)">
+                  <option value="All">Style: All</option>
+                  <option value="Modern">Style: Modern</option>
+                  <option value="Minimal">Style: Minimal</option>
+                  <option value="Bold">Style: Bold</option>
+                  <option value="Professional">Style: Professional</option>
+                  <option value="Creative">Style: Creative</option>
+                </select>
+              </div>
+
+              <div class="tpl-select-wrap">
+                <i class="fa-solid fa-table-cells-large"></i>
+                <select [ngModel]="tplLayoutFilter()" (ngModelChange)="tplLayoutFilter.set($event)">
+                  <option value="All">Layout: All</option>
+                  <option value="Landing Page">Layout: Landing Page</option>
+                  <option value="Multi-Page">Layout: Multi-Page</option>
+                  <option value="Storefront">Layout: Storefront</option>
+                  <option value="Booking">Layout: Booking</option>
+                </select>
+              </div>
+
+              <div class="tpl-select-wrap">
+                <i class="fa-solid fa-arrow-up-wide-short"></i>
+                <select [ngModel]="tplSortBy()" (ngModelChange)="tplSortBy.set($event)">
+                  <option value="popular">Sort By: Popular</option>
+                  <option value="newest">Sort By: Newest</option>
+                  <option value="name">Sort By: Name (A-Z)</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="tpl-cards-grid">
+              @for (tpl of filteredTemplates(); track tpl.id) {
+                <article
+                  class="tpl-market-card"
+                  [class.is-chosen]="profileForm.controls.selectedTemplate.value === tpl.id"
+                >
+                  <div class="tpl-preview-frame" [style.backgroundImage]="'url(' + tpl.imageUrl + ')'">
+                    <div class="tpl-preview-scrim"></div>
+                    <div class="tpl-mini-nav">
+                      <span class="mini-brand">{{ tpl.name }}</span>
+                      @if (tpl.popular) {
+                        <span class="popular-badge"><i class="fa-solid fa-star"></i> Popular</span>
+                      }
+                    </div>
+                    <div class="tpl-mini-hero">
+                      <h4>{{ tpl.headline }}</h4>
+                      <p>{{ tpl.subline }}</p>
+                      <span class="mini-cta" [style.background]="tpl.ctaColor">{{ tpl.ctaLabel }}</span>
+                    </div>
+                  </div>
+
+                  <div class="tpl-card-info">
+                    <div class="tpl-card-name-row">
+                      <h3>{{ tpl.name }}</h3>
+                      <span class="tpl-id-chip">#{{ tpl.id }}</span>
+                    </div>
+
+                    <div class="tpl-card-bottom">
+                      <div class="tpl-tags">
+                        @for (tag of tpl.tags; track tag) {
+                          <span class="tpl-tag">{{ tag }}</span>
+                        }
+                      </div>
+
+                      <div class="tpl-card-btns">
+                        <button type="button" class="tpl-preview-btn" (click)="previewingTemplate.set(tpl)">
+                          <i class="fa-regular fa-eye"></i> Preview
+                        </button>
+                        <button type="button" class="tpl-use-btn" (click)="useTemplateFromGallery(tpl)">
+                          <i class="fa-solid" [class.fa-check]="profileForm.controls.selectedTemplate.value === tpl.id" [class.fa-wand-magic-sparkles]="profileForm.controls.selectedTemplate.value !== tpl.id"></i>
+                          <span>{{ profileForm.controls.selectedTemplate.value === tpl.id ? 'Selected' : 'Select Template' }}</span>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </article>
+              } @empty {
+                <div class="p-card tpl-empty-state">
+                  <i class="fa-solid fa-layer-group"></i>
+                  <p>No templates match your current filter. Try switching to <strong>All Templates</strong>.</p>
                 </div>
-              </button>
-            }
+              }
+            </div>
           </div>
         </section>
       }
 
-      <!-- STEP 3: REVIEW & CONFIRM -->
+      <!-- STEP 3: REVIEW & CONFIRM + PAYMENT PLAN -->
       @if (currentStep() === 3) {
         <section class="p-card review-card">
           <div class="p-card-head">
@@ -1513,14 +1672,57 @@
               <p><strong>Project Name:</strong> {{ profileForm.controls.projectName.value || '—' }}</p>
               <p><strong>Business Type:</strong> {{ profileForm.controls.businessType.value }}</p>
               <p><strong>Primary Domain:</strong> {{ profileForm.controls.primaryDomain.value || '—' }}</p>
-              <p><strong>Selected Template:</strong> {{ getSelectedTemplateName() }}</p>
+              <p><strong>Selected Template:</strong> {{ getSelectedTemplateName() }} ({{ profileForm.controls.selectedTemplate.value }})</p>
               <p><strong>Target Date:</strong> {{ profileForm.controls.expectedCompletionDate.value || '—' }}</p>
               <p><strong>Budget:</strong> ₹{{ profileForm.controls.projectBudget.value || '—' }}</p>
             </div>
             <div class="review-block review-block--wide">
-              <h4>Project Requirement</h4>
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.4rem;">
+                <h4 style="margin: 0;">Project Requirement</h4>
+                <button type="button" class="p-btn p-btn--outline p-btn--sm" (click)="openColorfulPreview('profile')">
+                  <i class="fa-regular fa-eye"></i> Full Colorful Preview
+                </button>
+              </div>
               <pre>{{ profileForm.controls.projectDescription.value || 'No description provided yet.' }}</pre>
             </div>
+          </div>
+        </section>
+
+        <!-- Payment & Package Selection -->
+        <section class="p-card plan-selection-card" style="margin-top: 1.25rem;">
+          <div class="p-card-head">
+            <i class="fa-solid fa-credit-card"></i>
+            <h3>Choose Your Payment &amp; Package Option <span class="req">*</span></h3>
+          </div>
+          <p class="plan-intro-text">Select the plan that best matches your website needs. Our team will share the final quotation and timeline after reviewing your requirement.</p>
+
+          <div class="plan-options-grid">
+            @for (plan of paymentPlans; track plan.id) {
+              <button
+                type="button"
+                class="plan-option-card"
+                [class.is-selected]="profileForm.controls.selectedPlan.value === plan.id"
+                (click)="selectPlan(plan.id)"
+              >
+                <div class="plan-card-top">
+                  <span class="plan-icon" [style.background]="plan.accent">
+                    <i class="fa-solid" [class]="plan.icon"></i>
+                  </span>
+                  <span class="plan-badge" [style.color]="plan.accent">{{ plan.badge }}</span>
+                </div>
+                <h4>{{ plan.name }}</h4>
+                <div class="plan-price">{{ plan.priceLabel }}</div>
+                <p class="plan-desc">{{ plan.shortDesc }}</p>
+                <ul class="plan-features">
+                  @for (feat of plan.features; track feat) {
+                    <li><i class="fa-solid fa-check"></i> {{ feat }}</li>
+                  }
+                </ul>
+                @if (profileForm.controls.selectedPlan.value === plan.id) {
+                  <span class="plan-selected-tag"><i class="fa-solid fa-circle-check"></i> Selected Plan</span>
+                }
+              </button>
+            }
           </div>
         </section>
       }
@@ -1530,12 +1732,14 @@
         <section class="p-card submitted-card">
           <div class="submitted-icon"><i class="fa-solid fa-circle-check"></i></div>
           <h2>Project Requirement {{ submissionStatus() === 'submitted' ? 'Submitted!' : 'Saved' }}</h2>
-          <p>Thank you, <strong>{{ profileForm.controls.fullName.value || user.displayName }}</strong>. Your profile and website requirement have been saved to your account.</p>
+          <p>Thank you, <strong>{{ profileForm.controls.fullName.value || user.displayName }}</strong>. Your project <strong>{{ profileForm.controls.projectName.value }}</strong> has been saved to your account.</p>
+          <p><strong>Selected Plan:</strong> {{ getSelectedPlanMeta().name }} &nbsp;|&nbsp; <strong>Template:</strong> {{ getSelectedTemplateName() }}</p>
           @if (submittedProjectId(); as projectId) {
             <p><strong>Reference ID:</strong> #{{ projectId }}</p>
           }
           <div class="submitted-actions">
             <button type="button" class="p-btn p-btn--outline" (click)="currentStep.set(1)">Edit Profile &amp; Requirement</button>
+            <button type="button" class="p-btn p-btn--outline" (click)="activeSidebarItem.set('projects')">View My Projects</button>
             <a routerLink="/" class="p-btn p-btn--primary">Back to Website</a>
           </div>
         </section>
@@ -1545,26 +1749,34 @@
       </div>
 
       <!-- Bottom Action Footer (Profile Flow Only) -->
-      @if (activeSidebarItem() !== 'requirements' && activeSidebarItem() !== 'projects' && activeSidebarItem() !== 'templates' && activeSidebarItem() !== 'support') {
+      @if (activeSidebarItem() !== 'requirements' && activeSidebarItem() !== 'projects' && activeSidebarItem() !== 'templates' && activeSidebarItem() !== 'support' && currentStep() < 4) {
       <footer class="profile-footer-bar">
-        <button type="button" class="p-btn p-btn--outline" (click)="resetForm()">
-          <i class="fa-solid fa-rotate-right"></i> Reset
-        </button>
-
-        <div class="footer-right-actions">
-          @if (currentStep() < 3) {
-            <button type="button" class="p-btn p-btn--outline p-btn--next" (click)="goToNextStep()">
-              <span>Next Step</span>
-              <i class="fa-solid fa-arrow-right"></i>
+        <div style="display: flex; gap: 0.6rem; align-items: center;">
+          <button type="button" class="p-btn p-btn--outline" (click)="resetForm()">
+            <i class="fa-solid fa-rotate-right"></i> Reset
+          </button>
+          @if (currentStep() > 1) {
+            <button type="button" class="p-btn p-btn--outline" (click)="goToPrevStep()">
+              <i class="fa-solid fa-arrow-left"></i> Previous Step
             </button>
           }
+        </div>
+
+        <div class="footer-right-actions">
           <button type="button" class="p-btn p-btn--outline" [disabled]="isSaving()" (click)="saveProfile('draft')">
             <i class="fa-regular fa-floppy-disk"></i> Save as Draft
           </button>
-          <button type="button" class="p-btn p-btn--primary" [disabled]="isSaving()" (click)="saveProfile('submitted')">
-            <i class="fa-regular fa-paper-plane"></i>
-            <span>{{ isSaving() ? 'Submitting...' : 'Submit Requirement' }}</span>
-          </button>
+          @if (currentStep() < 3) {
+            <button type="button" class="p-btn p-btn--primary p-btn--next" (click)="goToNextStep()">
+              <span>Next Step</span>
+              <i class="fa-solid fa-arrow-right"></i>
+            </button>
+          } @else {
+            <button type="button" class="p-btn p-btn--primary" [disabled]="isSaving()" (click)="saveProfile('submitted')">
+              <i class="fa-regular fa-paper-plane"></i>
+              <span>{{ isSaving() ? 'Submitting...' : 'Submit Requirement' }}</span>
+            </button>
+          }
         </div>
       </footer>
       }
@@ -1585,3 +1797,137 @@
     }
   </div>
 </div>
+
+<!-- ====================================================
+     REQUIREMENT SCENARIO TEMPLATES MODAL (Req Template)
+     ==================================================== -->
+@if (showReqTemplateModal()) {
+  <div class="dysi-modal-backdrop" (click)="showReqTemplateModal.set(false)">
+    <div class="dysi-modal-card dysi-modal-card--xl" (click)="$event.stopPropagation()">
+      <div class="dysi-modal-header">
+        <div class="dysi-modal-title">
+          <span class="dysi-modal-icon"><i class="fa-regular fa-file-code"></i></span>
+          <div>
+            <h2>Choose a Requirement Template</h2>
+            <p>Select a business scenario below to fill your requirement box with a structured outline you can customize.</p>
+          </div>
+        </div>
+        <button type="button" class="dysi-modal-close" (click)="showReqTemplateModal.set(false)" aria-label="Close">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <div class="dysi-modal-search">
+        <i class="fa-solid fa-magnifying-glass"></i>
+        <input
+          type="search"
+          placeholder="Search business scenarios (e.g. E-commerce, Gym, Hospital, Travel, Real Estate)..."
+          [ngModel]="reqTemplateSearch()"
+          (ngModelChange)="reqTemplateSearch.set($event)"
+        />
+      </div>
+
+      <div class="req-tpl-grid">
+        @for (tpl of filteredReqTemplates(); track tpl.id) {
+          <article class="req-tpl-card">
+            <div class="req-tpl-banner" [style.background]="tpl.accent">
+              <span class="req-tpl-icon"><i class="fa-solid" [class]="tpl.icon"></i></span>
+              <div>
+                <h3>{{ tpl.title }}</h3>
+                <span>{{ tpl.businessType }}</span>
+              </div>
+            </div>
+            <div class="req-tpl-body">
+              <p>{{ tpl.tagline }}</p>
+              <div class="req-tpl-chips">
+                @for (h of tpl.highlights; track h) {
+                  <span>{{ h }}</span>
+                }
+              </div>
+              <button type="button" class="p-btn p-btn--primary p-btn--sm" style="width: 100%;" (click)="applyRequirementTemplate(tpl)">
+                <i class="fa-solid fa-wand-magic-sparkles"></i> Use This Structure
+              </button>
+            </div>
+          </article>
+        } @empty {
+          <p style="grid-column: 1 / -1; text-align: center; color: #64748b; padding: 2rem 0;">
+            No requirement templates match your search.
+          </p>
+        }
+      </div>
+    </div>
+  </div>
+}
+
+<!-- ====================================================
+     COLORFUL FULL-VIEW REQUIREMENT PREVIEW MODAL
+     ==================================================== -->
+@if (showColorfulPreviewModal()) {
+  @let prev = colorfulPreviewData();
+  <div class="dysi-modal-backdrop" (click)="showColorfulPreviewModal.set(false)">
+    <div class="dysi-modal-card dysi-modal-card--xl dysi-preview-modal" (click)="$event.stopPropagation()">
+      <div class="dysi-preview-hero">
+        <div>
+          <span class="prev-eyebrow"><i class="fa-solid fa-sparkles"></i> Full Requirement Preview</span>
+          <h2>{{ prev.projectName }}</h2>
+          <div class="prev-meta-pills">
+            <span class="prev-pill prev-pill--blue"><i class="fa-solid fa-store"></i> {{ prev.businessType }}</span>
+            @if (prev.primaryDomain) {
+              <span class="prev-pill prev-pill--purple"><i class="fa-solid fa-globe"></i> {{ prev.primaryDomain }}</span>
+            }
+            @if (prev.budget) {
+              <span class="prev-pill prev-pill--emerald"><i class="fa-solid fa-indian-rupee-sign"></i> ₹{{ prev.budget }}</span>
+            }
+            @if (prev.targetDate) {
+              <span class="prev-pill prev-pill--amber"><i class="fa-regular fa-calendar"></i> {{ prev.targetDate }}</span>
+            }
+            <span class="prev-pill prev-pill--rose"><i class="fa-solid fa-layer-group"></i> {{ prev.templateName }}</span>
+            <span class="prev-pill prev-pill--indigo"><i class="fa-solid fa-credit-card"></i> {{ prev.planName }}</span>
+          </div>
+        </div>
+        <button type="button" class="dysi-modal-close dysi-modal-close--light" (click)="showColorfulPreviewModal.set(false)" aria-label="Close">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      @if (prev.alternativeDomains.length > 0) {
+        <div class="prev-alt-domains">
+          <strong>Alternative Domains:</strong>
+          @for (d of prev.alternativeDomains; track d) {
+            <span class="prev-alt-chip">{{ d }}</span>
+          }
+        </div>
+      }
+
+      <div class="dysi-preview-body">
+        @if (prev.hasContent) {
+          @for (blk of prev.blocks; track $index) {
+            @if (blk.type === 'heading') {
+              <h3 class="prev-heading" [class]="blk.colorClass">
+                <i class="fa-solid fa-bookmark"></i> {{ blk.text }}
+              </h3>
+            } @else if (blk.type === 'bullet') {
+              <div class="prev-bullet-item">
+                <span class="prev-bullet-dot"><i class="fa-solid fa-circle-check"></i></span>
+                <span>{{ blk.text }}</span>
+              </div>
+            } @else {
+              <p class="prev-paragraph">{{ blk.text }}</p>
+            }
+          }
+        } @else {
+          <div class="prev-empty">
+            <i class="fa-regular fa-file-lines"></i>
+            <p>No requirement description entered yet. Click <strong>Req Template</strong> or <strong>AI Assistant</strong> to get started.</p>
+          </div>
+        }
+      </div>
+
+      <div class="dysi-modal-footer">
+        <button type="button" class="p-btn p-btn--primary" (click)="showColorfulPreviewModal.set(false)">
+          Close Preview
+        </button>
+      </div>
+    </div>
+  </div>
+}

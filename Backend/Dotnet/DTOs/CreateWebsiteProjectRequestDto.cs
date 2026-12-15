@@ -5,8 +5,8 @@ namespace Dysi.Api.DTOs;
 
 public class CreateWebsiteProjectRequestDto
 {
-    [MaxLength(200)]
-    public string? ProjectName { get; set; }
+    [Required, MaxLength(200)]
+    public string ProjectName { get; set; } = string.Empty;
 
     [Required]
     public string FullName { get; set; } = string.Empty;
@@ -36,8 +36,14 @@ public class CreateWebsiteProjectRequestDto
     [MaxLength(50)]
     public string? Status { get; set; }
 
+    [MaxLength(100)]
+    public string? SelectedTemplateId { get; set; }
+
     [MaxLength(150)]
     public string? TemplateName { get; set; }
+
+    [MaxLength(100)]
+    public string? SelectedPlan { get; set; }
 }
 
 public class UpdateWebsiteProjectRequestDto
@@ -71,6 +77,12 @@ public class UpdateWebsiteProjectRequestDto
     [MaxLength(50)]
     public string? Status { get; set; }
 
+    [MaxLength(100)]
+    public string? SelectedTemplateId { get; set; }
+
     [MaxLength(150)]
     public string? TemplateName { get; set; }
+
+    [MaxLength(100)]
+    public string? SelectedPlan { get; set; }
 }

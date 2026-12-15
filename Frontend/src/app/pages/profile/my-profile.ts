@@ -13,6 +13,12 @@ import {
 } from '../../core/models/website-project-request.models';
 import { WebsiteDataService } from '../../core/services/website-data.service';
 import { WebsiteProjectRequestService } from '../../core/services/website-project-request.service';
+import {
+  PAYMENT_PLAN_OPTIONS,
+  PaymentPlanOption,
+  REQUIREMENT_SCENARIO_TEMPLATES,
+  RequirementScenarioTemplate,
+} from './requirement-templates.data';
 
 export interface SupportChatMessage {
   id: string;
@@ -110,6 +116,7 @@ export interface UserProfileRequirement {
   alternativeDomains: string[];
   projectDescription: string;
   selectedTemplate: string;
+  selectedPlan?: string;
   status: 'draft' | 'submitted';
   updatedAt?: unknown;
 }
@@ -142,6 +149,74 @@ export class MyProfileComponent implements OnInit, OnDestroy {
   readonly signInProvider = signal<'google' | 'email'>('email');
   readonly submissionStatus = signal<'draft' | 'submitted'>('draft');
   readonly submittedProjectId = signal<number | null>(null);
+
+  // Requirement Scenario Templates & Payment Plans
+  readonly requirementTemplates = REQUIREMENT_SCENARIO_TEMPLATES;
+  readonly paymentPlans = PAYMENT_PLAN_OPTIONS;
+  readonly showReqTemplateModal = signal(false);
+  readonly reqTemplateTarget = signal<'profile' | 'requirement'>('profile');
+  readonly reqTemplateSearch = signal('');
+  readonly showColorfulPreviewModal = signal(false);
+  readonly previewSource = signal<'profile' | 'requirement'>('profile');
+
+  // Async uniqueness validation states (Project Name & Primary Domain)
+  readonly projectNameStatus = signal<'idle' | 'checking' | 'valid' | 'taken' | 'invalid'>('idle');
+  readonly projectNameMessage = signal('');
+  readonly domainStatus = signal<'idle' | 'checking' | 'valid' | 'taken' | 'reserved' | 'invalid'>('idle');
+  readonly domainMessage = signal('');
+
+  private projectNameTimer?: ReturnType<typeof setTimeout>;
+  private domainTimer?: ReturnType<typeof setTimeout>;
+
+  readonly filteredReqTemplates = computed(() => {
+    const q = this.reqTemplateSearch().toLowerCase().trim();
+    if (!q) return this.requirementTemplates;
+    return this.requirementTemplates.filter((t) =>
+      [t.title, t.businessType, t.tagline, ...t.highlights].join(' ').toLowerCase().includes(q),
+    );
+  });
+
+  readonly colorfulPreviewData = computed(() => {
+    const isReq = this.previewSource() === 'requirement';
+    const raw = this.profileForm.getRawValue();
+    const text = isReq ? this.reqEditorDescription() : raw.projectDescription;
+    const lines = (text || '').split('\n');
+    const blocks: Array<{ type: 'heading' | 'bullet' | 'paragraph'; text: string; colorClass: string }> = [];
+    const headingColors = ['prev-h--blue', 'prev-h--purple', 'prev-h--emerald', 'prev-h--amber', 'prev-h--rose'];
+    let hIdx = 0;
+
+    for (const rawLine of lines) {
+      const trimmed = rawLine.trim();
+      if (!trimmed) continue;
+      if (trimmed.startsWith('##')) {
+        const clean = trimmed.replace(/^#+\s*/, '');
+        blocks.push({ type: 'heading', text: clean, colorClass: headingColors[hIdx % headingColors.length] });
+        hIdx++;
+      } else if (/^[•\-*]\s+/.test(trimmed)) {
+        blocks.push({ type: 'bullet', text: trimmed.replace(/^[•\-*]\s+/, ''), colorClass: 'prev-bullet' });
+      } else if (trimmed.endsWith(':') && trimmed.length < 60) {
+        blocks.push({ type: 'heading', text: trimmed.replace(/:$/, ''), colorClass: headingColors[hIdx % headingColors.length] });
+        hIdx++;
+      } else {
+        blocks.push({ type: 'paragraph', text: trimmed, colorClass: 'prev-para' });
+      }
+    }
+
+    return {
+      projectName: isReq ? (this.reqEditorTitle() || 'Untitled Project') : (raw.projectName || 'Untitled Project'),
+      businessType: isReq ? this.reqEditorBusinessType() : raw.businessType,
+      primaryDomain: isReq ? this.reqEditorPrimaryDomain() : raw.primaryDomain,
+      alternativeDomains: isReq
+        ? this.reqEditorAltDomains().split(',').map((d) => d.trim()).filter(Boolean)
+        : (raw.alternativeDomains as string[]).map((d) => d.trim()).filter(Boolean),
+      budget: raw.projectBudget,
+      targetDate: raw.expectedCompletionDate,
+      templateName: this.getSelectedTemplateName(),
+      planName: this.getSelectedPlanMeta().name,
+      blocks,
+      hasContent: blocks.length > 0,
+    };
+  });
 
   // My Requirements Timeline state
   readonly requirements = signal<ProjectRequirementItem[]>([]);
@@ -683,7 +758,7 @@ export class MyProfileComponent implements OnInit, OnDestroy {
   });
 
   readonly profileForm = this.fb.nonNullable.group({
-    projectName: ['', [Validators.maxLength(200)]],
+    projectName: ['', [Validators.required, Validators.maxLength(200)]],
     fullName: ['', [Validators.required, Validators.maxLength(150)]],
     email: ['', [Validators.required, Validators.email, Validators.maxLength(200)]],
     phoneNumber: ['', [Validators.required, Validators.maxLength(20)]],
@@ -694,7 +769,8 @@ export class MyProfileComponent implements OnInit, OnDestroy {
     primaryDomain: ['', Validators.maxLength(255)],
     alternativeDomains: this.fb.array<string>([]),
     projectDescription: ['', Validators.required],
-    selectedTemplate: ['modern-commerce'],
+    selectedTemplate: ['gym-pro'],
+    selectedPlan: ['free', Validators.required],
   });
 
   private readonly activeProfileDraftId = signal<number | null>(null);
@@ -761,11 +837,12 @@ export class MyProfileComponent implements OnInit, OnDestroy {
         phoneNumber: profile?.phone || extra.phoneNumber || '',
         contactAddress: profile?.contactAddress || extra.contactAddress || '',
         expectedCompletionDate: extra.expectedCompletionDate || '',
-        projectBudget: extra.projectBudget || '',
+        projectBudget: this.formatBudgetDisplay(extra.projectBudget || ''),
         businessType: extra.businessType || 'E-commerce / Online Store',
         primaryDomain: extra.primaryDomain || '',
         projectDescription: extra.projectDescription || '',
-        selectedTemplate: extra.selectedTemplate || 'modern-commerce',
+        selectedTemplate: extra.selectedTemplate || 'gym-pro',
+        selectedPlan: extra.selectedPlan || 'free',
       });
 
       if (profile?.photoUrl || extra.photoURL) {
@@ -1156,22 +1233,257 @@ export class MyProfileComponent implements OnInit, OnDestroy {
     this.showStatus('AI requirement draft generated!', 'success');
   }
 
-  useStarterTemplate(): void {
-    this.currentStep.set(2);
-    this.activeSidebarItem.set('templates');
+  // ---- CURRENCY FORMATTING (Display with commas, store as decimal) ----
+  formatBudgetDisplay(value: string): string {
+    const cleaned = String(value || '').replace(/[^0-9.]/g, '');
+    if (!cleaned) return '';
+    const dotIndex = cleaned.indexOf('.');
+    const intPartRaw = dotIndex >= 0 ? cleaned.slice(0, dotIndex) : cleaned;
+    const decPart = dotIndex >= 0 ? cleaned.slice(dotIndex + 1).replace(/\./g, '').slice(0, 2) : '';
+    const intNum = intPartRaw ? Number(intPartRaw) : 0;
+    const formattedInt = intPartRaw ? new Intl.NumberFormat('en-IN').format(intNum) : '0';
+    return dotIndex >= 0 ? `${formattedInt}.${decPart}` : formattedInt;
   }
 
-  goToNextStep(): void {
+  onBudgetInput(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const formatted = this.formatBudgetDisplay(input.value);
+    if (formatted !== input.value) {
+      input.value = formatted;
+    }
+    this.profileForm.controls.projectBudget.setValue(formatted, { emitEvent: false });
+  }
+
+  onBudgetBlur(): void {
+    const current = this.profileForm.controls.projectBudget.value;
+    this.profileForm.controls.projectBudget.setValue(this.formatBudgetDisplay(current), { emitEvent: false });
+  }
+
+  // ---- PROJECT NAME UNIQUENESS VALIDATION ----
+  onProjectNameInput(): void {
+    const value = this.profileForm.controls.projectName.value.trim();
+    if (this.projectNameTimer) clearTimeout(this.projectNameTimer);
+    if (!value) {
+      this.projectNameStatus.set('invalid');
+      this.projectNameMessage.set('Project Name is required.');
+      return;
+    }
+    this.projectNameStatus.set('checking');
+    this.projectNameMessage.set('Checking availability...');
+    this.projectNameTimer = setTimeout(() => {
+      void this.validateProjectNameNow();
+    }, 350);
+  }
+
+  async validateProjectNameNow(): Promise<boolean> {
+    const value = this.profileForm.controls.projectName.value.trim();
+    if (!value) {
+      this.projectNameStatus.set('invalid');
+      this.projectNameMessage.set('Project Name is required.');
+      return false;
+    }
+    this.projectNameStatus.set('checking');
+    try {
+      const res = await firstValueFrom(
+        this.websiteProjectRequestApi.checkProjectName(value, this.activeProfileDraftId()),
+      );
+      if (res.available) {
+        this.projectNameStatus.set('valid');
+        this.projectNameMessage.set(res.message || 'Project name is available.');
+        return true;
+      }
+      this.projectNameStatus.set('taken');
+      this.projectNameMessage.set(res.message || 'A project with this name already exists.');
+      return false;
+    } catch {
+      this.projectNameStatus.set('idle');
+      this.projectNameMessage.set('');
+      return true;
+    }
+  }
+
+  // ---- PRIMARY DOMAIN VALIDATION & UNIQUENESS ----
+  private normalizeDomainHost(raw: string): string {
+    return raw
+      .trim()
+      .toLowerCase()
+      .replace(/^https?:\/\//, '')
+      .split(/[/?#]/)[0]
+      .replace(/^www\./, '')
+      .replace(/^\.+|\.+$/g, '');
+  }
+
+  private validateDomainFormatLocally(raw: string): { valid: boolean; reserved: boolean; message: string } {
+    const trimmed = raw.trim();
+    if (!trimmed) return { valid: true, reserved: false, message: '' };
+    const host = this.normalizeDomainHost(trimmed);
+    const domainRegex = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$/i;
+    if (!domainRegex.test(host)) {
+      return {
+        valid: false,
+        reserved: false,
+        message: 'Please enter a valid domain name (e.g. www.mybusiness.com or mybusiness.in).',
+      };
+    }
+    const stem = host.split('.')[0].toLowerCase();
+    const reservedStems = ['official', 'admin', 'super-admin', 'superadmin', 'api', 'auth', 'assets', '404'];
+    if (reservedStems.includes(stem)) {
+      return {
+        valid: false,
+        reserved: true,
+        message: `The domain name "${stem}" is reserved for DySi and cannot be used.`,
+      };
+    }
+    return { valid: true, reserved: false, message: '' };
+  }
+
+  onPrimaryDomainInput(): void {
+    const value = this.profileForm.controls.primaryDomain.value.trim();
+    if (this.domainTimer) clearTimeout(this.domainTimer);
+    if (!value) {
+      this.domainStatus.set('idle');
+      this.domainMessage.set('');
+      return;
+    }
+    const local = this.validateDomainFormatLocally(value);
+    if (!local.valid) {
+      this.domainStatus.set(local.reserved ? 'reserved' : 'invalid');
+      this.domainMessage.set(local.message);
+      return;
+    }
+    this.domainStatus.set('checking');
+    this.domainMessage.set('Checking domain availability...');
+    this.domainTimer = setTimeout(() => {
+      void this.validatePrimaryDomainNow();
+    }, 350);
+  }
+
+  async validatePrimaryDomainNow(): Promise<boolean> {
+    const value = this.profileForm.controls.primaryDomain.value.trim();
+    if (!value) {
+      this.domainStatus.set('idle');
+      this.domainMessage.set('');
+      return true;
+    }
+    const local = this.validateDomainFormatLocally(value);
+    if (!local.valid) {
+      this.domainStatus.set(local.reserved ? 'reserved' : 'invalid');
+      this.domainMessage.set(local.message);
+      return false;
+    }
+    this.domainStatus.set('checking');
+    try {
+      const res = await firstValueFrom(
+        this.websiteProjectRequestApi.checkDomain(value, this.activeProfileDraftId()),
+      );
+      if (res.available) {
+        this.domainStatus.set('valid');
+        this.domainMessage.set(res.message || 'Domain name is available.');
+        return true;
+      }
+      this.domainStatus.set(res.reserved ? 'reserved' : res.valid ? 'taken' : 'invalid');
+      this.domainMessage.set(res.message || 'This domain name is already in use.');
+      return false;
+    } catch {
+      this.domainStatus.set('idle');
+      this.domainMessage.set('');
+      return true;
+    }
+  }
+
+  // ---- REQ TEMPLATE MODAL & COLORFUL PREVIEW ----
+  openReqTemplateModal(target: 'profile' | 'requirement' = 'profile'): void {
+    this.reqTemplateTarget.set(target);
+    this.reqTemplateSearch.set('');
+    this.showReqTemplateModal.set(true);
+  }
+
+  applyRequirementTemplate(tpl: RequirementScenarioTemplate): void {
+    if (this.reqTemplateTarget() === 'requirement') {
+      this.reqEditorDescription.set(tpl.content);
+      if (!this.reqEditorTitle().trim()) {
+        this.reqEditorTitle.set(tpl.title);
+      }
+    } else {
+      this.profileForm.controls.projectDescription.setValue(tpl.content);
+      this.profileForm.controls.projectDescription.markAsTouched();
+    }
+    this.showReqTemplateModal.set(false);
+    this.showStatus(`Applied "${tpl.title}" requirement structure. Feel free to customize it!`, 'success');
+  }
+
+  openColorfulPreview(source: 'profile' | 'requirement' = 'profile'): void {
+    this.previewSource.set(source);
+    this.showColorfulPreviewModal.set(true);
+  }
+
+  useStarterTemplate(): void {
+    this.openReqTemplateModal('profile');
+  }
+
+  // ---- STRICT STEPPER NAVIGATION (Next / Previous buttons only) ----
+  async goToNextStep(): Promise<void> {
     const step = this.currentStep();
     if (step === 1) {
+      this.profileForm.markAllAsTouched();
+      const missingFields: string[] = [];
+      if (this.profileForm.controls.fullName.invalid) missingFields.push('Full Name');
+      if (this.profileForm.controls.email.invalid) missingFields.push('Email Address');
+      if (this.profileForm.controls.phoneNumber.invalid) missingFields.push('Phone Number');
+      if (this.profileForm.controls.projectName.invalid) missingFields.push('Project Name');
+      if (this.profileForm.controls.businessType.invalid) missingFields.push('Business Type');
+      if (this.profileForm.controls.projectDescription.invalid) missingFields.push('Project Requirement / Description');
+
+      if (missingFields.length > 0) {
+        this.showStatus(`Please fill in all mandatory fields before continuing: ${missingFields.join(', ')}.`, 'error');
+        return;
+      }
+
+      const [nameOk, domainOk] = await Promise.all([
+        this.validateProjectNameNow(),
+        this.validatePrimaryDomainNow(),
+      ]);
+
+      if (!nameOk) {
+        this.showStatus(this.projectNameMessage() || 'Please choose a unique Project Name.', 'error');
+        return;
+      }
+      if (!domainOk) {
+        this.showStatus(this.domainMessage() || 'Please enter a valid, unique Primary Domain.', 'error');
+        return;
+      }
+
+      this.statusMessage.set('');
       this.currentStep.set(2);
-      this.activeSidebarItem.set('templates');
     } else if (step === 2) {
+      if (!this.profileForm.controls.selectedTemplate.value) {
+        this.showStatus('Please select a website template before continuing.', 'error');
+        return;
+      }
+      this.statusMessage.set('');
       this.currentStep.set(3);
-      this.activeSidebarItem.set('projects');
     } else if (step === 3) {
+      if (!this.profileForm.controls.selectedPlan.value) {
+        this.showStatus('Please select a plan option before submitting.', 'error');
+        return;
+      }
       void this.saveProfile('submitted');
     }
+  }
+
+  goToPrevStep(): void {
+    const step = this.currentStep();
+    if (step === 2) this.currentStep.set(1);
+    else if (step === 3) this.currentStep.set(2);
+  }
+
+  selectPlan(planId: PaymentPlanOption['id']): void {
+    this.profileForm.controls.selectedPlan.setValue(planId);
+  }
+
+  getSelectedPlanMeta(): PaymentPlanOption {
+    const id = this.profileForm.controls.selectedPlan.value;
+    return this.paymentPlans.find((p) => p.id === id) || this.paymentPlans[0];
   }
 
   selectTemplate(templateId: string): void {
@@ -1396,7 +1708,7 @@ export class MyProfileComponent implements OnInit, OnDestroy {
 
   getSelectedTemplateName(): string {
     const id = this.profileForm.controls.selectedTemplate.value;
-    return this.templates.find((t) => t.id === id)?.name || 'Modern E-Commerce Pro';
+    return this.templates.find((t) => t.id === id)?.name || id || 'Not Selected';
   }
 
   resetForm(): void {
@@ -1412,9 +1724,15 @@ export class MyProfileComponent implements OnInit, OnDestroy {
       businessType: 'E-commerce / Online Store',
       primaryDomain: '',
       projectDescription: '',
-      selectedTemplate: 'modern-commerce',
+      selectedTemplate: 'gym-pro',
+      selectedPlan: 'free',
     });
     this.activeProfileDraftId.set(null);
+    this.projectNameStatus.set('idle');
+    this.projectNameMessage.set('');
+    this.domainStatus.set('idle');
+    this.domainMessage.set('');
+    this.currentStep.set(1);
     this.alternativeDomains.clear();
     this.addAlternativeDomain('');
     this.showStatus('Form fields cleared.', 'info');
@@ -1429,9 +1747,22 @@ export class MyProfileComponent implements OnInit, OnDestroy {
     if (status === 'submitted' && this.profileForm.invalid) {
       this.profileForm.markAllAsTouched();
       this.showStatus(
-        'Please complete all required fields (Full Name, Email, Phone Number, Business Type, and Project Description) before submitting.',
+        'Please complete all required fields (Full Name, Email, Phone Number, Project Name, Business Type, and Project Description) before submitting.',
         'error',
       );
+      return;
+    }
+
+    const [nameOk, domainOk] = await Promise.all([
+      this.validateProjectNameNow(),
+      this.validatePrimaryDomainNow(),
+    ]);
+    if (!nameOk) {
+      this.showStatus(this.projectNameMessage() || 'Project Name must be filled and unique.', 'error');
+      return;
+    }
+    if (!domainOk) {
+      this.showStatus(this.domainMessage() || 'Please enter a valid, unique Primary Domain.', 'error');
       return;
     }
 
@@ -1442,27 +1773,24 @@ export class MyProfileComponent implements OnInit, OnDestroy {
         .map((d) => d.trim())
         .filter(Boolean);
 
-      const resolvedProjectName =
-        raw.projectName.trim() ||
-        (raw.primaryDomain.trim()
-          ? `${raw.businessType.trim()} (${raw.primaryDomain.trim()})`
-          : `${raw.businessType.trim()} Website`);
+      const resolvedProjectName = raw.projectName.trim();
 
       const profileExtra: UserProfileRequirement = {
         uid,
-        projectName: raw.projectName.trim(),
+        projectName: resolvedProjectName,
         fullName: raw.fullName.trim(),
         email: raw.email.trim(),
         phoneNumber: raw.phoneNumber.trim(),
         contactAddress: raw.contactAddress.trim(),
         photoURL: this.customPhotoUrl(),
         expectedCompletionDate: raw.expectedCompletionDate,
-        projectBudget: raw.projectBudget,
+        projectBudget: this.formatBudgetDisplay(raw.projectBudget),
         businessType: raw.businessType,
         primaryDomain: raw.primaryDomain.trim(),
         alternativeDomains: cleanAlternativeDomains,
         projectDescription: raw.projectDescription,
         selectedTemplate: raw.selectedTemplate,
+        selectedPlan: raw.selectedPlan || 'free',
         status,
       };
 
@@ -1486,11 +1814,13 @@ export class MyProfileComponent implements OnInit, OnDestroy {
 
       const hasRequirementData =
         status === 'submitted' ||
-        Boolean(raw.projectName.trim() || raw.primaryDomain.trim() || raw.projectDescription.trim());
+        Boolean(resolvedProjectName || raw.primaryDomain.trim() || raw.projectDescription.trim());
 
       if (hasRequirementData) {
         const apiStatus = status === 'draft' ? 'Draft' : 'New';
         const templateName = this.getSelectedTemplateName();
+        const selectedTemplateId = raw.selectedTemplate || null;
+        const selectedPlan = raw.selectedPlan || 'free';
 
         if (savedProjectId && savedProjectId > 0) {
           const updateDto: UpdateWebsiteProjectRequestDto = {
@@ -1506,7 +1836,9 @@ export class MyProfileComponent implements OnInit, OnDestroy {
             projectDescription: raw.projectDescription.trim() || 'Draft project requirement',
             alternativeDomains: cleanAlternativeDomains,
             status: apiStatus,
+            selectedTemplateId,
             templateName,
+            selectedPlan,
           };
           const updated = await firstValueFrom(
             this.websiteProjectRequestApi.update(savedProjectId, updateDto),
@@ -1526,7 +1858,9 @@ export class MyProfileComponent implements OnInit, OnDestroy {
             projectDescription: raw.projectDescription.trim() || 'Draft project requirement',
             alternativeDomains: cleanAlternativeDomains,
             status: apiStatus,
+            selectedTemplateId,
             templateName,
+            selectedPlan,
           };
 
           const apiResponse = await firstValueFrom(this.websiteProjectRequestApi.create(apiDto));
