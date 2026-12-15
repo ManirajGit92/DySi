@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal, OnDestroy } from '@angular/core';
+import { Component, Input, OnInit, computed, inject, signal, OnDestroy } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { FormBuilder, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -54,10 +54,18 @@ interface CategoryPerformance {
   templateUrl: './admin.html',
   styleUrls: ['./admin.scss'],
 })
-export class AdminComponent implements OnDestroy {
+export class AdminComponent implements OnInit, OnDestroy {
+  @Input() tenantWebsiteId: number | null = null;
+  @Input() tenantSlug: string | null = null;
+  @Input() tenantBusinessName: string | null = null;
+
   private readonly fb = inject(FormBuilder);
   private readonly firestoreService = inject(FirestoreService);
   private readonly websiteData = inject(WebsiteDataService);
+
+  ngOnInit(): void {
+    this.websiteData.setActiveWebsiteId(this.tenantWebsiteId);
+  }
 
   activeTab: string = 'settings';
   private readonly subscriptions = new Subscription();

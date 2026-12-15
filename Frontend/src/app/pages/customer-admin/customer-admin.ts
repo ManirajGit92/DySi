@@ -7,11 +7,13 @@ import { Subscription, combineLatest, filter } from 'rxjs';
 import { CustomerAdminDetails } from '../../core/models/multi-tenant-website.models';
 import { AuthService } from '../../core/services/auth.service';
 import { MultiTenantWebsiteService } from '../../core/services/multi-tenant-website.service';
+import { WebsiteDataService } from '../../core/services/website-data.service';
+import { AdminComponent } from '../admin/admin';
 
 @Component({
   selector: 'app-customer-admin',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [CommonModule, FormsModule, RouterLink, AdminComponent],
   template: `
     @if (isLoading()) {
       <section class="cadmin-state">
@@ -64,101 +66,11 @@ import { MultiTenantWebsiteService } from '../../core/services/multi-tenant-webs
         </div>
       </section>
     } @else if (details(); as site) {
-      <div class="cadmin-shell">
-        <header class="cadmin-topbar">
-          <div>
-            <span class="cadmin-eyebrow">Customer Website Admin</span>
-            <h1>{{ site.businessName }}</h1>
-          </div>
-          <div class="cadmin-topbar__actions">
-            <a class="btn btn--secondary" [routerLink]="['/', site.websiteSlug]" target="_blank">
-              <i class="fa-solid fa-arrow-up-right-from-square"></i> View Live Site
-            </a>
-            <a class="btn btn--secondary" routerLink="/official/admin">Content Editor</a>
-            <button type="button" class="btn btn--primary" (click)="signOut()">Sign Out</button>
-          </div>
-        </header>
-
-        @if (feedbackMessage()) {
-          <div class="cadmin-banner" [class.cadmin-banner--error]="feedbackType() === 'error'">
-            {{ feedbackMessage() }}
-          </div>
-        }
-
-        <section class="cadmin-grid">
-          <article class="cadmin-panel">
-            <h2>Website Status & Visibility</h2>
-            <dl class="cadmin-meta">
-              <div><dt>Project Status</dt><dd><span class="cadmin-pill">{{ site.status }}</span></dd></div>
-              <div>
-                <dt>Publication State</dt>
-                <dd>{{ site.isPublished ? 'Published' : 'Unpublished' }}</dd>
-              </div>
-              <div>
-                <dt>Publicly Accessible</dt>
-                <dd>{{ site.isPubliclyAccessible ? 'Yes (Live)' : 'No (Hidden)' }}</dd>
-              </div>
-              <div><dt>Original Domain</dt><dd>{{ site.primaryDomain || 'Not set' }}</dd></div>
-              <div><dt>Shared DySi URL</dt><dd>/{{ site.websiteSlug }}</dd></div>
-            </dl>
-
-            <div class="cadmin-panel__footer">
-              <button
-                type="button"
-                class="btn btn--primary"
-                [disabled]="isSaving()"
-                (click)="togglePublish()"
-              >
-                {{ site.isPublished ? 'Unpublish Website' : 'Publish Website' }}
-              </button>
-            </div>
-          </article>
-
-          <article class="cadmin-panel">
-            <h2>Website Slug Configuration</h2>
-            <p class="cadmin-muted">
-              Update your shared DySi URL slug without modifying your original customer domain.
-            </p>
-            <label class="cadmin-label" for="websiteSlugInput">Website Slug</label>
-            <div class="cadmin-slug-row">
-              <span class="cadmin-slug-prefix">/</span>
-              <input
-                id="websiteSlugInput"
-                type="text"
-                [(ngModel)]="slugInput"
-                placeholder="e.g. mani"
-                [disabled]="isSaving()"
-              />
-            </div>
-            <div class="cadmin-panel__footer">
-              <button
-                type="button"
-                class="btn btn--primary"
-                [disabled]="isSaving() || !slugInput.trim()"
-                (click)="saveSlug()"
-              >
-                Save Website Slug
-              </button>
-            </div>
-          </article>
-
-          <article class="cadmin-panel">
-            <h2>Pages & Content Summary</h2>
-            <dl class="cadmin-meta">
-              <div><dt>Navigation Menus</dt><dd>{{ site.menuCount }}</dd></div>
-              <div><dt>Configured Sections</dt><dd>{{ site.sectionCount }}</dd></div>
-              <div><dt>Business Type</dt><dd>{{ site.businessType || 'General' }}</dd></div>
-              <div><dt>Template</dt><dd>{{ site.templateName || 'Default' }}</dd></div>
-            </dl>
-            <div class="cadmin-quicklinks">
-              <a [routerLink]="['/', site.websiteSlug]">Home</a>
-              <a [routerLink]="['/', site.websiteSlug, 'about']">About</a>
-              <a [routerLink]="['/', site.websiteSlug, 'services']">Services</a>
-              <a [routerLink]="['/', site.websiteSlug, 'contact']">Contact</a>
-            </div>
-          </article>
-        </section>
-      </div>
+      <app-admin
+        [tenantWebsiteId]="site.websiteId"
+        [tenantSlug]="site.websiteSlug"
+        [tenantBusinessName]="site.businessName"
+      />
     }
   `,
   styles: [
@@ -291,6 +203,7 @@ export class CustomerAdminComponent implements OnInit, OnDestroy {
   private readonly router = inject(Router);
   private readonly authService = inject(AuthService);
   private readonly tenantService = inject(MultiTenantWebsiteService);
+  private readonly websiteData = inject(WebsiteDataService);
 
   readonly isLoading = signal(true);
   readonly isSaving = signal(false);
@@ -328,6 +241,7 @@ export class CustomerAdminComponent implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.sub.unsubscribe();
+    this.websiteData.setActiveWebsiteId(null);
   }
 
   async reload(): Promise<void> {

@@ -28,7 +28,7 @@ export class SuperAdminComponent implements OnInit {
   readonly logs = signal<any[]>([]);
   readonly adminsWithPermissions = computed(() =>
     this.users()
-      .filter((u) => u.isAdmin || u.isSuperAdmin)
+      .filter((u) => u.email !== 'manirajmca.ac@gmail.com')
       .map((u) => ({
         ...u,
         sections: u.sections || {},
@@ -208,6 +208,54 @@ export class SuperAdminComponent implements OnInit {
     } catch (error) {
       console.error('Failed to update admin section permission', error);
       alert('Action failed. Please verify your Super Admin permissions.');
+    }
+  }
+
+  async deleteUser(user: any): Promise<void> {
+    if (user.email === 'manirajmca.ac@gmail.com') {
+      alert('Cannot delete the default Super Admin account.');
+      return;
+    }
+    const confirmed = window.confirm(
+      `Delete user "${user.displayName || user.email}" (${user.email})? This action cannot be undone.`,
+    );
+    if (!confirmed) return;
+
+    try {
+      await firstValueFrom(this.http.delete(`${this.adminUsersApi}/${user.id}`));
+      await this.loadSuperAdminData();
+    } catch (error: any) {
+      console.error('Failed to delete user:', error);
+      alert(error?.error?.message || 'Failed to delete user. Please try again.');
+    }
+  }
+
+  async deleteAuditLog(log: any): Promise<void> {
+    const confirmed = window.confirm(
+      `Delete security audit log entry (${log.action} for ${log.email})?`,
+    );
+    if (!confirmed) return;
+
+    try {
+      await firstValueFrom(this.http.delete(`${this.adminUsersApi}/access-logs/${log.id}`));
+      this.logs.update((list) => list.filter((item) => item.id !== log.id));
+    } catch (error) {
+      console.error('Failed to delete audit log:', error);
+      alert('Failed to delete audit log entry.');
+    }
+  }
+
+  async clearAllAuditLogs(): Promise<void> {
+    if (this.logs().length === 0) return;
+    const confirmed = window.confirm('Clear all Security Audit Trail entries? This cannot be undone.');
+    if (!confirmed) return;
+
+    try {
+      await firstValueFrom(this.http.delete(`${this.adminUsersApi}/access-logs`));
+      this.logs.set([]);
+    } catch (error) {
+      console.error('Failed to clear audit logs:', error);
+      alert('Failed to clear audit logs.');
     }
   }
 

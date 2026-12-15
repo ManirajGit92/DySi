@@ -95,6 +95,7 @@ export class OfficialSiteComponent implements OnInit, AfterViewInit, OnDestroy {
   private readonly subscriptions = new Subscription();
 
   ngOnInit(): void {
+    this.websiteData.setActiveWebsiteId(null);
     this.subscriptions.add(
       this.websiteData.menus$.subscribe((menus) => {
         this.menus.set(menus);

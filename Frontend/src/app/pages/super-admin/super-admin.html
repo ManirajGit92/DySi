@@ -197,6 +197,7 @@
               <th class="text-center">ADMIN ACCESS</th>
               <th class="text-center">SUPER ADMIN</th>
               <th class="text-center">SYSTEM ACCESS</th>
+              <th class="text-center">ACTION</th>
             </tr>
           </thead>
           <tbody>
@@ -263,10 +264,22 @@
                     <span>{{ u.isRestricted ? 'Restricted' : 'Allowed' }}</span>
                   </button>
                 </td>
+                <td class="text-center">
+                  <button
+                    type="button"
+                    class="sa-delete-btn"
+                    [disabled]="u.email === 'manirajmca.ac@gmail.com'"
+                    title="Delete user"
+                    [attr.aria-label]="'Delete ' + u.email"
+                    (click)="deleteUser(u)"
+                  >
+                    <i class="fa-regular fa-trash-can"></i>
+                  </button>
+                </td>
               </tr>
             } @empty {
               <tr>
-                <td colspan="6" class="empty-cell">No users found matching your search.</td>
+                <td colspan="7" class="empty-cell">No users found matching your search.</td>
               </tr>
             }
           </tbody>
@@ -334,7 +347,7 @@
               }
             } @empty {
               <tr>
-                <td colspan="8" class="empty-cell">No administrators found to manage.</td>
+                <td colspan="8" class="empty-cell">No users found to manage.</td>
               </tr>
             }
           </tbody>
@@ -363,6 +376,10 @@
             <i class="fa-solid fa-download"></i>
             <span>Export Log</span>
           </button>
+          <button type="button" class="sa-pill-btn sa-pill-btn--danger" [disabled]="logs().length === 0" (click)="clearAllAuditLogs()">
+            <i class="fa-regular fa-trash-can"></i>
+            <span>Clear All</span>
+          </button>
         </div>
       </div>
 
@@ -374,6 +391,7 @@
               <th>PERFORMED BY</th>
               <th>ACTION</th>
               <th>TARGET ACCOUNT</th>
+              <th class="text-center">DELETE</th>
             </tr>
           </thead>
           <tbody>
@@ -398,10 +416,21 @@
                 <td>
                   <strong>{{ log.email }}</strong>
                 </td>
+                <td class="text-center">
+                  <button
+                    type="button"
+                    class="sa-delete-btn"
+                    title="Delete log entry"
+                    aria-label="Delete audit log entry"
+                    (click)="deleteAuditLog(log)"
+                  >
+                    <i class="fa-regular fa-trash-can"></i>
+                  </button>
+                </td>
               </tr>
             } @empty {
               <tr>
-                <td colspan="4" class="empty-cell">No security logs recorded yet.</td>
+                <td colspan="5" class="empty-cell">No security logs recorded yet.</td>
               </tr>
             }
           </tbody>

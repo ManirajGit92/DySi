@@ -1,7 +1,7 @@
 <div class="page" [class.dark-theme]="isDarkTheme">
 
   @if (user$ | async; as user) {
-    @if (isAdmin$ | async) {
+    @if ((isAdmin$ | async) || tenantWebsiteId !== null) {
       <!-- Top SaaS Navigation Bar -->
       <header class="dysi-topbar">
         <div class="dysi-brand" (click)="selectTab('settings')" role="button" tabindex="0">
@@ -19,8 +19,8 @@
             </svg>
           </div>
           <div class="dysi-brand-text">
-            <span class="dysi-brand-name">Dysi</span>
-            <span class="dysi-brand-sub">Website Manager</span>
+            <span class="dysi-brand-name">{{ tenantBusinessName || 'Dysi' }}</span>
+            <span class="dysi-brand-sub">{{ tenantSlug ? ('/' + tenantSlug + ' · Website Manager') : 'Website Manager' }}</span>
           </div>
         </div>
 

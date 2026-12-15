@@ -244,11 +244,13 @@ public class WebsiteProjectRequestsController : ControllerBase
                 SectionKey = "home",
                 Title = $"Welcome to {businessName}",
                 Subtitle = "YOUR NEW DYSI WEBSITE IS READY",
-                Description = $"Congratulations! Your website for {businessName} ({project.BusinessType}) has been created at /{uniqueSlug}. Explore the quick-start guide below to learn how to customize every section, menu, and color from your Admin panel.",
+                Description = $"Congratulations! Your website for {businessName} ({project.BusinessType}) is live at /{uniqueSlug}. Use the Admin panel to customize your hero banner, sections, menus, colors, and templates anytime.",
+                ImageUrl = "https://images.unsplash.com/photo-1498050108023-c5249f4df085?auto=format&fit=crop&w=1600&q=80",
                 ButtonText = "Edit This Website (Admin)",
                 ButtonLink = $"/{uniqueSlug}/admin",
                 LayoutType = "hero",
-                IsDarkSection = false,
+                IsDarkSection = true,
+                BgTransparency = 40,
                 IsVisible = true,
                 SortOrder = 1,
                 CreatedAt = now,
@@ -325,6 +327,36 @@ public class WebsiteProjectRequestsController : ControllerBase
         };
 
         _context.WebsiteSections.AddRange(defaultSections);
+
+        var defaultSettings = new WebsiteSetting
+        {
+            WebsiteId = website.Id,
+            OwnerUserId = user.Id,
+            OwnerFirebaseUid = user.FirebaseUid,
+            ScopeKey = $"website:{website.Id}",
+            HeaderSettingsJson = JsonSerializer.Serialize(new
+            {
+                websiteName = businessName,
+                logoUrl = "",
+                logoAlt = $"{businessName} logo",
+                logoWidth = "34px",
+                logoHeight = "34px",
+                headerWidth = "100%",
+                headerMenuOption = "full-width"
+            }),
+            FooterSettingsJson = JsonSerializer.Serialize(new
+            {
+                companyName = businessName,
+                tagline = $"{businessName} — Powered by DySi",
+                copyrightText = $"© {now.Year} {businessName}. All rights reserved.",
+                contactEmail = project.EmailAddress,
+                contactPhone = project.PhoneNumber,
+                contactAddress = project.ContactAddress ?? ""
+            }),
+            UpdatedAt = now
+        };
+        _context.WebsiteSettings.Add(defaultSettings);
+
         await _context.SaveChangesAsync(ct);
 
         return website;
@@ -823,8 +855,60 @@ public class WebsiteProjectRequestsController : ControllerBase
             return Forbid();
         }
 
-        _context.WebsiteProjectRequests.Remove(project);
-        await _context.SaveChangesAsync(ct);
+        var normalizedPrimary = !string.IsNullOrWhiteSpace(project.PrimaryDomain)
+            ? project.PrimaryDomain.Trim().ToLowerInvariant()
+            : null;
+
+        var strategy = _context.Database.CreateExecutionStrategy();
+        await strategy.ExecuteAsync(async () =>
+        {
+            await using var tx = await _context.Database.BeginTransactionAsync(ct);
+
+            var linkedSites = await _context.Websites
+                .Where(w =>
+                    w.ProjectRequestId == project.Id ||
+                    (w.ProjectRequestId == null &&
+                     normalizedPrimary != null &&
+                     w.DomainName.ToLower() == normalizedPrimary &&
+                     ((project.OwnerUserId.HasValue && w.OwnerUserId == project.OwnerUserId.Value) ||
+                      (!string.IsNullOrWhiteSpace(project.OwnerFirebaseUid) && w.OwnerFirebaseUid == project.OwnerFirebaseUid))))
+                .ToListAsync(ct);
+
+            var siteIds = linkedSites.Select(s => s.Id).ToList();
+            var siteScopeKeys = siteIds.Select(sid => $"website:{sid}").ToList();
+
+            if (siteIds.Count > 0)
+            {
+                var menus = await _context.WebsiteMenus.Where(m => m.WebsiteId.HasValue && siteIds.Contains(m.WebsiteId.Value)).ToListAsync(ct);
+                _context.WebsiteMenus.RemoveRange(menus);
+
+                var sections = await _context.WebsiteSections.Where(s => s.WebsiteId.HasValue && siteIds.Contains(s.WebsiteId.Value)).ToListAsync(ct);
+                _context.WebsiteSections.RemoveRange(sections);
+
+                var settings = await _context.WebsiteSettings.Where(s => (s.WebsiteId.HasValue && siteIds.Contains(s.WebsiteId.Value)) || siteScopeKeys.Contains(s.ScopeKey)).ToListAsync(ct);
+                _context.WebsiteSettings.RemoveRange(settings);
+
+                var history = await _context.ContentHistorySnapshots.Where(h => siteScopeKeys.Contains(h.ScopeKey)).ToListAsync(ct);
+                _context.ContentHistorySnapshots.RemoveRange(history);
+
+                _context.Websites.RemoveRange(linkedSites);
+            }
+
+            // Also remove linked UserProject if present
+            var token = $"\"projectRequestId\":{project.Id}";
+            var linkedUserProjects = await _context.UserProjects
+                .Where(p => p.ProjectDataJson != null && p.ProjectDataJson.Contains(token))
+                .ToListAsync(ct);
+            if (linkedUserProjects.Count > 0)
+            {
+                _context.UserProjects.RemoveRange(linkedUserProjects);
+            }
+
+            _context.WebsiteProjectRequests.Remove(project);
+            await _context.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+        });
+
         return NoContent();
     }
 }

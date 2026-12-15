@@ -279,9 +279,34 @@ export class WebsiteDataService {
 
   readonly allSites$ = collectionData(collection(this.firestore, 'sites'), { idField: 'id' }) as Observable<SiteConfig[]>;
 
+  private activeWebsiteId: number | null = null;
+
+  setActiveWebsiteId(websiteId: number | null): void {
+    if (this.activeWebsiteId === websiteId) return;
+    this.activeWebsiteId = websiteId;
+    this.menusModifiedInSession = false;
+    this.sectionsModifiedInSession = false;
+    this.refreshCms();
+  }
+
+  getActiveWebsiteId(): number | null {
+    return this.activeWebsiteId;
+  }
+
+  private getCmsReadQuery(prefix: '?' | '&' = '?'): string {
+    return this.activeWebsiteId != null ? `${prefix}websiteId=${this.activeWebsiteId}` : '';
+  }
+
+  private getCmsScopeQuery(prefix: '?' | '&' = '?'): string {
+    if (this.activeWebsiteId != null) {
+      return `${prefix}websiteId=${this.activeWebsiteId}`;
+    }
+    return this.authService.currentUser?.isSuperAdmin ? `${prefix}globalScope=true` : '';
+  }
+
   readonly allMenus$: Observable<MenuItem[]> = this.cmsRefreshSubject.pipe(
     switchMap(() =>
-      this.http.get<any[]>(`${this.cmsBaseUrl}/menus?includeHidden=true`).pipe(
+      this.http.get<any[]>(`${this.cmsBaseUrl}/menus?includeHidden=true${this.getCmsReadQuery('&')}`).pipe(
         map((items) =>
           items.length
             ? items.map((m) => ({
@@ -310,7 +335,7 @@ export class WebsiteDataService {
 
   readonly allSections$: Observable<WebsiteSection[]> = this.cmsRefreshSubject.pipe(
     switchMap(() =>
-      this.http.get<any[]>(`${this.cmsBaseUrl}/sections?includeHidden=true`).pipe(
+      this.http.get<any[]>(`${this.cmsBaseUrl}/sections?includeHidden=true${this.getCmsReadQuery('&')}`).pipe(
         map((items) =>
           items.length
             ? items.map((s) => ({
@@ -358,7 +383,7 @@ export class WebsiteDataService {
 
   private readonly cmsSettings$ = this.cmsRefreshSubject.pipe(
     switchMap(() =>
-      this.http.get<any>(`${this.cmsBaseUrl}/settings`).pipe(
+      this.http.get<any>(`${this.cmsBaseUrl}/settings${this.getCmsReadQuery('?')}`).pipe(
         catchError(() => of(null)),
       ),
     ),
@@ -574,7 +599,7 @@ export class WebsiteDataService {
     if (numericId) {
       await firstValueFrom(this.http.put(`${this.cmsBaseUrl}/menus/${numericId}`, payload));
     } else {
-      const scopeQuery = this.authService.currentUser?.isSuperAdmin ? '?globalScope=true' : '';
+      const scopeQuery = this.getCmsScopeQuery('?');
       await firstValueFrom(this.http.post(`${this.cmsBaseUrl}/menus${scopeQuery}`, payload));
     }
     this.refreshCms();
@@ -588,7 +613,7 @@ export class WebsiteDataService {
       // Deleting a fallback default menu before SQL menus were initialized:
       // persist the remaining default menus so the deleted one is removed permanently.
       const remaining = defaultMenus.filter((m) => m.id !== id && m.sectionId !== id);
-      const scopeQuery = this.authService.currentUser?.isSuperAdmin ? '?globalScope=true' : '';
+      const scopeQuery = this.getCmsScopeQuery('?');
       for (const menu of remaining) {
         await firstValueFrom(
           this.http.post(`${this.cmsBaseUrl}/menus${scopeQuery}`, {
@@ -631,7 +656,7 @@ export class WebsiteDataService {
     if (numericId) {
       await firstValueFrom(this.http.put(`${this.cmsBaseUrl}/sections/${numericId}`, payload));
     } else {
-      const scopeQuery = this.authService.currentUser?.isSuperAdmin ? '?globalScope=true' : '';
+      const scopeQuery = this.getCmsScopeQuery('?');
       await firstValueFrom(this.http.post(`${this.cmsBaseUrl}/sections${scopeQuery}`, payload));
     }
     this.refreshCms();
@@ -643,7 +668,7 @@ export class WebsiteDataService {
       await firstValueFrom(this.http.delete(`${this.cmsBaseUrl}/sections/${id}`));
     } else {
       const remaining = defaultSections.filter((s) => s.id !== id && s.sectionId !== id);
-      const scopeQuery = this.authService.currentUser?.isSuperAdmin ? '?globalScope=true' : '';
+      const scopeQuery = this.getCmsScopeQuery('?');
       for (const section of remaining) {
         await firstValueFrom(
           this.http.post(`${this.cmsBaseUrl}/sections${scopeQuery}`, {
@@ -675,7 +700,7 @@ export class WebsiteDataService {
   }
 
   async saveThemeSettings(settings: ThemeSettings): Promise<void> {
-    const scopeQuery = this.authService.currentUser?.isSuperAdmin ? '?globalScope=true' : '';
+    const scopeQuery = this.getCmsScopeQuery('?');
     await firstValueFrom(
       this.http.put(`${this.cmsBaseUrl}/settings${scopeQuery}`, {
         themeSettingsJson: JSON.stringify(settings),
@@ -685,7 +710,7 @@ export class WebsiteDataService {
   }
 
   async saveFooterSettings(settings: FooterSettings): Promise<void> {
-    const scopeQuery = this.authService.currentUser?.isSuperAdmin ? '?globalScope=true' : '';
+    const scopeQuery = this.getCmsScopeQuery('?');
     await firstValueFrom(
       this.http.put(`${this.cmsBaseUrl}/settings${scopeQuery}`, {
         footerSettingsJson: JSON.stringify(settings),
@@ -695,7 +720,7 @@ export class WebsiteDataService {
   }
 
   async saveHeaderSettings(settings: HeaderSettings): Promise<void> {
-    const scopeQuery = this.authService.currentUser?.isSuperAdmin ? '?globalScope=true' : '';
+    const scopeQuery = this.getCmsScopeQuery('?');
     await firstValueFrom(
       this.http.put(`${this.cmsBaseUrl}/settings${scopeQuery}`, {
         headerSettingsJson: JSON.stringify(settings),
@@ -736,7 +761,7 @@ export class WebsiteDataService {
       hasAgentConfig: boolean;
     }>
   > {
-    const scopeQuery = this.authService.currentUser?.isSuperAdmin ? '?globalScope=true' : '';
+    const scopeQuery = this.getCmsScopeQuery('?');
     return this.http.get<any[]>(`${this.cmsBaseUrl}/history${scopeQuery}`).pipe(
       catchError(() => of([])),
     );
@@ -753,7 +778,7 @@ export class WebsiteDataService {
     footer: FooterSettings;
     agentConfigJson?: string;
   }): Promise<void> {
-    const scopeQuery = this.authService.currentUser?.isSuperAdmin ? '?globalScope=true' : '';
+    const scopeQuery = this.getCmsScopeQuery('?');
     await firstValueFrom(
       this.http.post(`${this.cmsBaseUrl}/apply-snapshot${scopeQuery}`, {
         backupCurrent: payload.backupCurrent,
@@ -800,7 +825,7 @@ export class WebsiteDataService {
   }
 
   async restoreContentHistory(id: number, backupCurrent: boolean, backupLabel?: string): Promise<void> {
-    const scopeQuery = this.authService.currentUser?.isSuperAdmin ? '?globalScope=true' : '';
+    const scopeQuery = this.getCmsScopeQuery('?');
     await firstValueFrom(
       this.http.post(`${this.cmsBaseUrl}/history/${id}/restore${scopeQuery}`, {
         backupCurrent,
@@ -813,7 +838,7 @@ export class WebsiteDataService {
   }
 
   async deleteContentHistory(id: number): Promise<void> {
-    const scopeQuery = this.authService.currentUser?.isSuperAdmin ? '?globalScope=true' : '';
+    const scopeQuery = this.getCmsScopeQuery('?');
     await firstValueFrom(this.http.delete(`${this.cmsBaseUrl}/history/${id}${scopeQuery}`));
   }
 

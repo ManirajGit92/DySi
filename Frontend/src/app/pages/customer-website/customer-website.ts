@@ -1,29 +1,44 @@
-import { CommonModule } from '@angular/common';
-import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
-import { ActivatedRoute, RouterLink, RouterLinkActive } from '@angular/router';
+import { CommonModule, ViewportScroller } from '@angular/common';
+import { AfterViewInit, Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
 
+import { FooterComponent } from '../../components/footer/footer';
+import { HeaderComponent } from '../../components/header/header';
 import {
   ApiWebsiteMenu,
   ApiWebsiteSection,
   PublicWebsitePagesPayload,
 } from '../../core/models/multi-tenant-website.models';
-import { LayoutType, WebsiteSection } from '../../core/models/website.models';
+import {
+  FooterSettings,
+  HeaderSettings,
+  LayoutType,
+  MenuItem,
+  ThemeSettings,
+  WebsiteSection,
+} from '../../core/models/website.models';
+import { AuthService } from '../../core/services/auth.service';
 import { MultiTenantWebsiteService } from '../../core/services/multi-tenant-website.service';
+import { ScrollService } from '../../core/services/scroll.service';
+import { ThemeService } from '../../core/services/theme.service';
+import {
+  defaultFooterSettings,
+  defaultHeaderSettings,
+  defaultThemeSettings,
+} from '../../core/services/website-data.service';
 import { DynamicSectionComponent } from '../../shared/dynamic-section/dynamic-section';
 
 @Component({
   selector: 'app-customer-website',
   standalone: true,
-  imports: [CommonModule, RouterLink, RouterLinkActive, DynamicSectionComponent],
+  imports: [CommonModule, RouterLink, HeaderComponent, FooterComponent, DynamicSectionComponent],
   template: `
     @if (isLoading()) {
-      <section class="tenant-state">
-        <div class="tenant-state__card">
-          <div class="tenant-spinner" aria-label="Loading website"></div>
-          <p>Loading website...</p>
-        </div>
-      </section>
+      <div class="loader" aria-label="Loading">
+        <div class="loader__mark"></div>
+        <p>Loading website...</p>
+      </div>
     } @else if (viewState() === 'not-found') {
       <section class="tenant-state">
         <div class="tenant-state__card">
@@ -51,68 +66,33 @@ import { DynamicSectionComponent } from '../../shared/dynamic-section/dynamic-se
           <button type="button" class="btn btn--primary" (click)="reload()">Try Again</button>
         </div>
       </section>
-    } @else if (payload(); as site) {
-      <div class="tenant-shell" [style.--tenant-primary]="site.website.primaryColor || '#2563eb'">
-        <header class="tenant-header">
-          <div class="tenant-header__inner">
-            <a class="tenant-brand" [routerLink]="['/', slug()]">
-              <span class="tenant-brand__dot"></span>
-              <span>{{ site.website.businessName }}</span>
-            </a>
+    } @else if (payload()) {
+      @if (themeService.settings().showHeader && headerSettings().headerMenuOption !== 'no-header') {
+        <app-header
+          [menus]="resolvedMenus()"
+          [activeSection]="scrollService.activeSection()"
+          [isDarkTheme]="themeService.isDark()"
+          [showTopNavMenu]="themeService.settings().showTopNavMenu"
+          [headerSettings]="headerSettings()"
+          [isAdmin]="canAccessTenantAdmin()"
+          [isSuperAdmin]="isSuperAdmin()"
+          [adminRoute]="'/' + slug() + '/admin'"
+          (sectionSelected)="scrollToSection($event)"
+          (themeToggled)="toggleTheme()"
+        />
+      }
 
-            <nav class="tenant-nav" aria-label="Website navigation">
-              @for (item of navItems(); track item.routeKey) {
-                <a
-                  [routerLink]="item.path"
-                  routerLinkActive="is-active"
-                  [routerLinkActiveOptions]="{ exact: item.exact }"
-                >
-                  {{ item.title }}
-                </a>
-              }
-              <a class="tenant-nav__admin" [routerLink]="['/', slug(), 'admin']">Admin</a>
-            </nav>
-          </div>
-        </header>
+      <main>
+        @for (section of resolvedSections(); track section.id || section.sectionId) {
+          <app-dynamic-section [section]="section" (sectionAction)="scrollToSection($event)" />
+        }
+      </main>
 
-        <main class="tenant-main">
-          @if (activeSections().length > 0) {
-            @for (section of activeSections(); track section.id || section.sectionId) {
-              <app-dynamic-section [section]="section" />
-            }
-          } @else {
-            <section class="tenant-hero">
-              <div class="tenant-hero__inner">
-                <span class="tenant-badge">{{ site.website.businessType || 'Business Website' }}</span>
-                <h1>{{ pageHeading() }}</h1>
-                <p class="tenant-lead">{{ pageLead() }}</p>
-                <div class="tenant-hero__actions">
-                  <a class="btn btn--primary" [routerLink]="['/', slug(), 'services']">Our Services</a>
-                  <a class="btn btn--secondary" [routerLink]="['/', slug(), 'contact']">Contact Us</a>
-                </div>
-              </div>
-            </section>
-          }
-        </main>
-
-        <footer class="tenant-footer">
-          <div class="tenant-footer__inner">
-            <div>
-              <strong>{{ site.website.businessName }}</strong>
-              @if (site.website.primaryDomain) {
-                <span class="tenant-footer__domain"> · {{ site.website.primaryDomain }}</span>
-              }
-            </div>
-            <div class="tenant-footer__links">
-              <a [routerLink]="['/', slug()]">Home</a>
-              <a [routerLink]="['/', slug(), 'about']">About</a>
-              <a [routerLink]="['/', slug(), 'services']">Services</a>
-              <a [routerLink]="['/', slug(), 'contact']">Contact</a>
-              <a [routerLink]="['/', slug(), 'admin']">Admin</a>
-            </div>
-          </div>
-        </footer>
-      </div>
+      <app-footer
+        [menus]="resolvedMenus()"
+        [footerSettings]="footerSettings()"
+        (sectionSelected)="scrollToSection($event)"
+      />
     }
   `,
   styles: [
@@ -139,7 +119,7 @@ import { DynamicSectionComponent } from '../../shared/dynamic-section/dynamic-se
       .tenant-state__code {
         font-size: 3.5rem;
         font-weight: 800;
-        color: var(--primary, #2563eb);
+        color: #dc2626;
         margin-bottom: 0.5rem;
       }
       .tenant-state__icon {
@@ -147,282 +127,335 @@ import { DynamicSectionComponent } from '../../shared/dynamic-section/dynamic-se
         color: #f59e0b;
         margin-bottom: 0.75rem;
       }
-      .tenant-spinner {
-        width: 42px;
-        height: 42px;
-        margin: 0 auto 1rem;
-        border-radius: 50%;
-        border: 3px solid rgba(37, 99, 235, 0.18);
-        border-top-color: #2563eb;
-        animation: tenant-spin 0.8s linear infinite;
-      }
-      @keyframes tenant-spin {
-        to {
-          transform: rotate(360deg);
-        }
-      }
-      .tenant-shell {
-        min-height: 100vh;
-        display: flex;
-        flex-direction: column;
-        background: var(--bg, #f7f9ff);
-        color: var(--text, #172033);
-      }
-      .tenant-header {
-        position: sticky;
-        top: 0;
-        z-index: 50;
-        background: rgba(255, 255, 255, 0.92);
-        backdrop-filter: blur(12px);
-        border-bottom: 1px solid rgba(15, 23, 42, 0.08);
-      }
-      .tenant-header__inner {
-        max-width: 1120px;
-        margin: 0 auto;
-        padding: 1rem 1.5rem;
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        justify-content: space-between;
-        gap: 1rem;
-      }
-      .tenant-brand {
-        display: inline-flex;
-        align-items: center;
-        gap: 0.6rem;
-        font-weight: 700;
-        font-size: 1.15rem;
-        text-decoration: none;
-        color: #0f172a;
-      }
-      .tenant-brand__dot {
-        width: 12px;
-        height: 12px;
-        border-radius: 50%;
-        background: var(--tenant-primary, #2563eb);
-      }
-      .tenant-nav {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 1.25rem;
-      }
-      .tenant-nav a {
-        text-decoration: none;
-        color: #475569;
-        font-weight: 500;
-        font-size: 0.95rem;
-        transition: color 0.15s ease;
-      }
-      .tenant-nav a:hover,
-      .tenant-nav a.is-active {
-        color: var(--tenant-primary, #2563eb);
-      }
-      .tenant-nav__admin {
-        padding: 0.4rem 0.85rem;
-        border-radius: 999px;
-        background: var(--tenant-primary, #2563eb);
-        color: #ffffff !important;
-        font-size: 0.85rem !important;
-      }
-      .tenant-main {
-        flex: 1;
-      }
-      .tenant-hero {
-        padding: 5rem 1.5rem;
-      }
-      .tenant-hero__inner {
-        max-width: 820px;
-        margin: 0 auto;
-        padding: 3rem 2.5rem;
-        border-radius: 20px;
-        background: #ffffff;
-        border: 1px solid rgba(15, 23, 42, 0.08);
-        box-shadow: 0 1rem 2.4rem rgba(15, 23, 42, 0.06);
-      }
-      .tenant-badge {
-        display: inline-block;
-        padding: 0.35rem 0.85rem;
-        border-radius: 999px;
-        background: rgba(37, 99, 235, 0.1);
-        color: var(--tenant-primary, #2563eb);
-        font-size: 0.8rem;
-        font-weight: 600;
-        margin-bottom: 1rem;
-      }
-      .tenant-hero h1 {
-        margin: 0 0 1rem;
-        font-size: clamp(1.9rem, 4vw, 2.75rem);
-        color: #0f172a;
-      }
-      .tenant-lead {
-        margin: 0 0 2rem;
-        font-size: 1.05rem;
-        color: #475569;
-        line-height: 1.7;
-      }
-      .tenant-hero__actions {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 0.85rem;
-      }
-      .tenant-footer {
-        border-top: 1px solid rgba(15, 23, 42, 0.08);
-        background: #ffffff;
-      }
-      .tenant-footer__inner {
-        max-width: 1120px;
-        margin: 0 auto;
-        padding: 1.5rem;
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        justify-content: space-between;
-        gap: 1rem;
-        font-size: 0.9rem;
-        color: #64748b;
-      }
-      .tenant-footer__links {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 1rem;
-      }
-      .tenant-footer__links a {
-        text-decoration: none;
-        color: #475569;
-      }
     `,
   ],
 })
-export class CustomerWebsiteComponent implements OnInit, OnDestroy {
+export class CustomerWebsiteComponent implements OnInit, AfterViewInit, OnDestroy {
   private readonly route = inject(ActivatedRoute);
-  private readonly tenantService = inject(MultiTenantWebsiteService);
+  private readonly viewportScroller = inject(ViewportScroller);
+  private readonly multiTenantApi = inject(MultiTenantWebsiteService);
+  private readonly authService = inject(AuthService);
+  readonly scrollService = inject(ScrollService);
+  readonly themeService = inject(ThemeService);
 
-  readonly isLoading = signal(true);
-  readonly viewState = signal<'available' | 'unavailable' | 'not-found' | 'error'>('available');
-  readonly statusMessage = signal('');
   readonly slug = signal('');
-  readonly currentPage = signal('home');
+  readonly page = signal('home');
+  readonly isLoading = signal(true);
+  readonly viewState = signal<'ready' | 'not-found' | 'unavailable' | 'error'>('ready');
+  readonly statusMessage = signal('');
   readonly payload = signal<PublicWebsitePagesPayload | null>(null);
+  readonly isSuperAdmin = signal(false);
+  readonly canAccessTenantAdmin = signal(false);
 
-  private readonly sub = new Subscription();
+  private fadeObserver: IntersectionObserver | null = null;
+  private readonly subscriptions = new Subscription();
 
-  readonly navItems = computed(() => {
-    const s = this.slug();
-    const apiMenus: ApiWebsiteMenu[] = this.payload()?.menus || [];
-    if (apiMenus.length > 0) {
-      return apiMenus.map((m) => {
-        const key = (m.routeKey || m.sectionKey || 'home').toLowerCase();
-        const isHome = key === 'home';
-        return {
-          title: m.title,
-          routeKey: key,
-          path: isHome ? ['/', s] : ['/', s, key],
-          exact: isHome,
-        };
-      });
+  readonly headerSettings = computed<HeaderSettings>(() => {
+    const site = this.payload();
+    const fallbackName = site?.website.businessName || 'My Website';
+    const raw = site?.settings?.headerSettingsJson;
+    if (raw) {
+      try {
+        return { ...defaultHeaderSettings, websiteName: fallbackName, ...JSON.parse(raw) };
+      } catch {
+        // fall through to defaults
+      }
     }
+    return {
+      ...defaultHeaderSettings,
+      websiteName: fallbackName,
+      logoAlt: `${fallbackName} logo`,
+      headerMenuOption: 'full-width',
+      headerWidth: '100%',
+    };
+  });
 
+  readonly footerSettings = computed<FooterSettings>(() => {
+    const site = this.payload();
+    const fallbackName = site?.website.businessName || 'My Website';
+    const raw = site?.settings?.footerSettingsJson;
+    if (raw) {
+      try {
+        return { ...defaultFooterSettings, companyName: fallbackName, ...JSON.parse(raw) };
+      } catch {
+        // fall through to defaults
+      }
+    }
+    return {
+      ...defaultFooterSettings,
+      companyName: fallbackName,
+      tagline: `${fallbackName} — Powered by DySi`,
+      copyrightText: `© ${new Date().getFullYear()} ${fallbackName}. All rights reserved.`,
+    };
+  });
+
+  readonly resolvedMenus = computed<MenuItem[]>(() => {
+    const site = this.payload();
+    const apiMenus = site?.menus || [];
+    if (apiMenus.length > 0) {
+      return apiMenus.map((m: ApiWebsiteMenu) => ({
+        id: String(m.id),
+        title: m.title,
+        routeKey: m.routeKey || m.sectionKey,
+        sectionId: m.sectionKey || m.routeKey,
+        order: m.sortOrder,
+        isVisible: m.isVisible,
+      }));
+    }
     return [
-      { title: 'Home', routeKey: 'home', path: ['/', s], exact: true },
-      { title: 'About', routeKey: 'about', path: ['/', s, 'about'], exact: false },
-      { title: 'Services', routeKey: 'services', path: ['/', s, 'services'], exact: false },
-      { title: 'Products', routeKey: 'products', path: ['/', s, 'products'], exact: false },
-      { title: 'Contact', routeKey: 'contact', path: ['/', s, 'contact'], exact: false },
+      { id: 'home', title: 'Home', routeKey: 'home', sectionId: 'home', order: 1, isVisible: true },
+      { id: 'how-to-edit', title: 'Guide', routeKey: 'how-to-edit', sectionId: 'how-to-edit', order: 2, isVisible: true },
+      { id: 'about', title: 'About Us', routeKey: 'about', sectionId: 'about', order: 3, isVisible: true },
+      { id: 'services', title: 'Services', routeKey: 'services', sectionId: 'services', order: 4, isVisible: true },
+      { id: 'contact', title: 'Contact', routeKey: 'contact', sectionId: 'contact', order: 5, isVisible: true },
     ];
   });
 
-  readonly activeSections = computed<WebsiteSection[]>(() => {
-    const rawSections = this.payload()?.sections || [];
-    if (!rawSections.length) return [];
+  readonly resolvedSections = computed<WebsiteSection[]>(() => {
+    const site = this.payload();
+    if (!site) return [];
 
-    const mapped = rawSections.map((s) => this.mapApiSection(s));
-    const page = this.currentPage().toLowerCase();
-    if (page === 'home') {
-      return mapped;
+    const mapped = (site.sections || []).map((s: ApiWebsiteSection) => this.mapApiSection(s));
+    const allSections = mapped.length > 0 ? mapped : this.buildDefaultStarterSections(site);
+
+    const targetPage = this.page().toLowerCase();
+    if (!targetPage || targetPage === 'home') {
+      return allSections;
     }
 
-    const filtered = mapped.filter(
-      (s) =>
-        s.sectionId.toLowerCase() === page ||
-        s.layoutType.toLowerCase() === page,
+    const matched = allSections.filter(
+      (s) => s.sectionId.toLowerCase() === targetPage,
     );
-    return filtered;
-  });
-
-  readonly pageHeading = computed(() => {
-    const biz = this.payload()?.website.businessName || 'Welcome';
-    const page = this.currentPage().toLowerCase();
-    switch (page) {
-      case 'about':
-        return `About ${biz}`;
-      case 'services':
-        return `Services by ${biz}`;
-      case 'products':
-        return `Products from ${biz}`;
-      case 'contact':
-        return `Contact ${biz}`;
-      default:
-        return `Welcome to ${biz}`;
-    }
-  });
-
-  readonly pageLead = computed(() => {
-    const site = this.payload()?.website;
-    const biz = site?.businessName || 'this business';
-    const type = site?.businessType ? ` (${site.businessType})` : '';
-    const page = this.currentPage().toLowerCase();
-    switch (page) {
-      case 'about':
-        return `Learn more about ${biz}${type} and our mission to deliver exceptional value to our customers.`;
-      case 'services':
-        return `Explore the tailored services offered by ${biz}${type}.`;
-      case 'products':
-        return `Discover the products and solutions available from ${biz}${type}.`;
-      case 'contact':
-        return `Get in touch with the ${biz} team to discuss your needs or request support.`;
-      default:
-        return `${biz}${type} is powered by DySi. Customize your homepage, about, services, and contact sections anytime from your Admin dashboard.`;
-    }
+    return matched.length > 0 ? matched : allSections;
   });
 
   ngOnInit(): void {
-    this.sub.add(
-      this.route.paramMap.subscribe(async (params) => {
-        const nextSlug = this.tenantService.normalizeSlug(params.get('slug'));
-        const nextPage = (params.get('page') || 'home').trim().toLowerCase();
-        this.currentPage.set(nextPage);
+    this.subscriptions.add(
+      this.authService.user$.subscribe((user) => {
+        this.isSuperAdmin.set(Boolean(user?.isSuperAdmin));
+        this.canAccessTenantAdmin.set(Boolean(user && !user.isRestricted));
+      }),
+    );
 
-        if (nextSlug !== this.slug() || !this.payload()) {
-          this.slug.set(nextSlug);
-          await this.loadWebsite(nextSlug);
+    this.subscriptions.add(
+      this.route.paramMap.subscribe((params) => {
+        const nextSlug = (params.get('slug') || '').trim().toLowerCase();
+        const nextPage = (params.get('page') || 'home').trim().toLowerCase();
+        const slugChanged = nextSlug !== this.slug();
+
+        this.slug.set(nextSlug);
+        this.page.set(nextPage);
+
+        if (slugChanged || !this.payload()) {
+          this.loadWebsite(nextSlug);
+        } else if (nextPage && nextPage !== 'home') {
+          window.setTimeout(() => this.scrollToSection(nextPage), 80);
         }
       }),
     );
   }
 
-  ngOnDestroy(): void {
-    this.sub.unsubscribe();
+  ngAfterViewInit(): void {
+    this.viewportScroller.setOffset([0, 86]);
   }
 
-  async reload(): Promise<void> {
-    await this.loadWebsite(this.slug(), true);
+  ngOnDestroy(): void {
+    this.fadeObserver?.disconnect();
+    this.subscriptions.unsubscribe();
+  }
+
+  reload(): void {
+    if (this.slug()) {
+      this.loadWebsite(this.slug(), true);
+    }
+  }
+
+  scrollToSection(sectionId: string): void {
+    if (!sectionId) return;
+    this.scrollService.scrollToSection(sectionId);
+  }
+
+  toggleTheme(): void {
+    this.themeService.toggleTheme();
   }
 
   private async loadWebsite(slug: string, forceRefresh = false): Promise<void> {
-    this.isLoading.set(true);
-    const result = await this.tenantService.resolveWebsitePages(slug, forceRefresh);
+    if (!slug) {
+      this.isLoading.set(false);
+      this.viewState.set('not-found');
+      this.statusMessage.set('The requested website could not be found.');
+      return;
+    }
 
+    this.isLoading.set(true);
+    this.statusMessage.set('');
+
+    const result = await this.multiTenantApi.resolveWebsitePages(slug, forceRefresh);
     if (result.status === 'available') {
       this.payload.set(result.data);
-      this.viewState.set('available');
-      this.statusMessage.set('');
+      this.applyTenantTheme(result.data);
+      this.viewState.set('ready');
+      this.isLoading.set(false);
+      window.setTimeout(() => {
+        this.refreshNavigationTargets();
+        this.initFadeObserver();
+        if (this.page() && this.page() !== 'home') {
+          this.scrollToSection(this.page());
+        }
+      }, 80);
     } else {
       this.payload.set(null);
+      this.isLoading.set(false);
       this.viewState.set(result.status);
       this.statusMessage.set(result.message);
     }
-    this.isLoading.set(false);
+  }
+
+  private applyTenantTheme(data: PublicWebsitePagesPayload): void {
+    let settings: ThemeSettings = { ...defaultThemeSettings };
+    if (data.settings?.themeSettingsJson) {
+      try {
+        settings = { ...settings, ...JSON.parse(data.settings.themeSettingsJson) };
+      } catch {
+        // ignore invalid json
+      }
+    } else if (data.website.primaryColor) {
+      settings = { ...settings, primaryColor: data.website.primaryColor };
+    }
+    this.themeService.applySettings(settings);
+  }
+
+  private buildDefaultStarterSections(site: PublicWebsitePagesPayload): WebsiteSection[] {
+    const name = site.website.businessName || 'Your Business';
+    const bizType = site.website.businessType || 'Business Website';
+    const slug = site.website.websiteSlug || this.slug();
+    const domain = site.website.primaryDomain || 'your custom domain';
+
+    const baseStyle = {
+      backgroundColor: '',
+      textColor: '',
+      fontFamily: 'Inter',
+      fontSize: '16px',
+      cards: [] as WebsiteSection['cards'],
+      faqs: [] as WebsiteSection['faqs'],
+      gallery: [] as WebsiteSection['gallery'],
+    };
+
+    return [
+      {
+        ...baseStyle,
+        id: 'default-home',
+        sectionId: 'home',
+        title: `Welcome to ${name}.`,
+        subtitle: 'YOUR NEW DYSI WEBSITE IS LIVE',
+        description: `Congratulations! Your ${bizType} website is live at /${slug}. Click Admin in the top navigation bar anytime to customize this hero banner, text, images, menus, and theme.`,
+        imageUrl: 'https://images.unsplash.com/photo-1498050108023-c5249f4df085?auto=format&fit=crop&w=1600&q=80',
+        buttonText: 'Edit This Website',
+        buttonLink: `/${slug}/admin`,
+        layoutType: 'hero',
+        isDarkSection: true,
+        bgTransparency: 40,
+        isVisible: true,
+        order: 1,
+      },
+      {
+        ...baseStyle,
+        id: 'default-guide',
+        sectionId: 'how-to-edit',
+        title: 'How to Use & Edit Your Website',
+        subtitle: 'QUICK START GUIDE',
+        description: 'Follow these simple steps to personalize your website and prepare it for launch.',
+        imageUrl: '',
+        buttonText: '',
+        buttonLink: '',
+        layoutType: 'default',
+        isDarkSection: false,
+        isVisible: true,
+        order: 2,
+        cards: [
+          {
+            icon: 'fa-globe',
+            title: '1. Share Your Live Preview Link',
+            description: `Your site is live at /${slug}. Share this address with your team or customers anytime.`,
+          },
+          {
+            icon: 'fa-sliders',
+            title: '2. Open Your Admin Editor',
+            description: `Click Admin in the top menu (or go to /${slug}/admin) to open your full Website Manager.`,
+          },
+          {
+            icon: 'fa-pen-to-square',
+            title: '3. Edit Sections & Text',
+            description: 'Go to Settings → Sections to edit titles, subtitles, descriptions, buttons, and images, or add new sections.',
+          },
+          {
+            icon: 'fa-palette',
+            title: '4. Customize Menus & Theme',
+            description: 'Update navigation links in Menus, brand colors & fonts in Theme, and branding in Header & Footer.',
+          },
+          {
+            icon: 'fa-layer-group',
+            title: '5. Switch Ready-Made Templates',
+            description: 'Open Templates in Admin to switch designs in one click, with automatic backups in Content History.',
+          },
+          {
+            icon: 'fa-rocket',
+            title: '6. Launch on Your Domain',
+            description: `Once finalized, our DySi team will help connect ${domain} for your public launch.`,
+          },
+        ],
+      },
+      {
+        ...baseStyle,
+        id: 'default-about',
+        sectionId: 'about',
+        title: `About ${name}`,
+        subtitle: 'OUR STORY',
+        description: `Tell visitors about ${name}, your mission, and what makes your ${bizType} stand out. Replace this starter text anytime from /${slug}/admin.`,
+        imageUrl: 'https://images.unsplash.com/photo-1522071820081-009f0129c71c?auto=format&fit=crop&w=1200&q=80',
+        buttonText: '',
+        buttonLink: '',
+        layoutType: 'about',
+        isDarkSection: false,
+        isVisible: true,
+        order: 3,
+      },
+      {
+        ...baseStyle,
+        id: 'default-services',
+        sectionId: 'services',
+        title: 'Our Services & Offerings',
+        subtitle: 'WHAT WE DO',
+        description: `Highlight the core services and products offered by ${name}. Edit or add service cards from /${slug}/admin → Settings → Sections.`,
+        imageUrl: '',
+        buttonText: '',
+        buttonLink: '',
+        layoutType: 'services',
+        isDarkSection: false,
+        isVisible: true,
+        order: 4,
+        cards: [
+          { icon: 'fa-star', title: 'Core Offering 1', description: 'Describe your primary service or product package here.' },
+          { icon: 'fa-briefcase', title: 'Core Offering 2', description: 'Highlight key features, pricing, or benefits for customers.' },
+          { icon: 'fa-headset', title: 'Core Offering 3', description: 'Add custom packages, support plans, or booking options.' },
+        ],
+      },
+      {
+        ...baseStyle,
+        id: 'default-contact',
+        sectionId: 'contact',
+        title: `Connect with ${name}`,
+        subtitle: 'GET IN TOUCH',
+        description: `Ready to talk? Update your contact email, phone number, address, and enquiry button from /${slug}/admin.`,
+        imageUrl: '',
+        buttonText: 'Open Admin Panel',
+        buttonLink: `/${slug}/admin`,
+        layoutType: 'contact',
+        isDarkSection: false,
+        isVisible: true,
+        order: 5,
+      },
+    ];
   }
 
   private mapApiSection(s: ApiWebsiteSection): WebsiteSection {
@@ -444,19 +477,45 @@ export class CustomerWebsiteComponent implements OnInit, OnDestroy {
       isVisible: s.isVisible,
       order: s.sortOrder,
       bgTransparency: s.bgTransparency ?? undefined,
-      cards: this.safeParse(s.cardsJson, []),
-      faqs: this.safeParse(s.faqsJson, []),
-      gallery: this.safeParse(s.galleryJson, []),
-      slides: this.safeParse(s.slidesJson, []),
+      cards: this.safeParseJson(s.cardsJson, []),
+      faqs: this.safeParseJson(s.faqsJson, []),
+      gallery: this.safeParseJson(s.galleryJson, []),
+      slides: this.safeParseJson(s.slidesJson, []),
     };
   }
 
-  private safeParse<T>(json: string | null | undefined, fallback: T): T {
-    if (!json) return fallback;
+  private safeParseJson<T>(raw: string | null | undefined, fallback: T): T {
+    if (!raw) return fallback;
     try {
-      return JSON.parse(json) as T;
+      return JSON.parse(raw) as T;
     } catch {
       return fallback;
     }
+  }
+
+  private initFadeObserver(): void {
+    if (!('IntersectionObserver' in window)) {
+      document.querySelectorAll('.reveal').forEach((el) => el.classList.add('is-visible'));
+      return;
+    }
+    this.fadeObserver?.disconnect();
+    this.fadeObserver = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add('is-visible');
+            this.fadeObserver?.unobserve(entry.target);
+          }
+        });
+      },
+      { threshold: 0.16 },
+    );
+    document.querySelectorAll('.reveal').forEach((el) => this.fadeObserver?.observe(el));
+  }
+
+  private refreshNavigationTargets(): void {
+    const sectionIds = this.resolvedSections().map((s) => s.sectionId);
+    const menuTargets = this.resolvedMenus().map((m) => m.sectionId);
+    this.scrollService.watchSections([...new Set([...sectionIds, ...menuTargets])]);
   }
 }
