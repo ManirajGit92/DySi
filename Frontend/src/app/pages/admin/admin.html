@@ -98,7 +98,7 @@
       <div class="tabs-container">
         <div class="tab-content" [class.tab-content--flush]="activeTab === 'settings' || activeTab === 'dashboard' || activeTab === 'products' || activeTab === 'bookings' || activeTab === 'booking-settings'">
           <div *ngIf="activeTab === 'settings' && permissions()['settings']">
-            <app-settings></app-settings>
+            <app-settings [tenantSlug]="tenantSlug"></app-settings>
           </div>
 
           <div *ngIf="activeTab === 'feedback-questions' && permissions()['settings']">

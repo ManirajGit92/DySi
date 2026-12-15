@@ -1,5 +1,5 @@
 import { AsyncPipe, CommonModule } from '@angular/common';
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, Input, computed, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
@@ -40,6 +40,8 @@ import { AgentConfigComponent } from '../admin/agent-config/agent-config';
   styleUrl: './settings.scss',
 })
 export class Settings {
+  @Input() tenantSlug: string | null = null;
+
   private readonly fb = inject(FormBuilder);
   private readonly websiteData = inject(WebsiteDataService);
   private readonly agentConfigService = inject(AgentConfigService);
@@ -748,6 +750,14 @@ export class Settings {
   }
 
   viewLiveSite(): void {
+    if (this.tenantSlug) {
+      void this.router.navigate(['/', this.tenantSlug]);
+    } else {
+      void this.router.navigate(['/official']);
+    }
+  }
+
+  viewOfficialSite(): void {
     void this.router.navigate(['/official']);
   }
 

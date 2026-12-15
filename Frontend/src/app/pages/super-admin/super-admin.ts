@@ -2,6 +2,7 @@ import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
+import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 
@@ -20,12 +21,46 @@ export class SuperAdminComponent implements OnInit {
   private readonly http = inject(HttpClient);
   private readonly websiteData = inject(WebsiteDataService);
   private readonly router = inject(Router);
+  private readonly sanitizer = inject(DomSanitizer);
   private readonly adminUsersApi = `${environment.apiBaseUrl}/admin/users`;
 
-  readonly activePortalTab = signal<'users' | 'requirements'>('users');
+  readonly siteOrigin = typeof window !== 'undefined' ? window.location.origin : '';
+  readonly activePortalTab = signal<'users' | 'requirements' | 'projects'>('users');
   readonly user$ = this.websiteData.user$;
   readonly users = signal<any[]>([]);
   readonly logs = signal<any[]>([]);
+  readonly projects = signal<any[]>([]);
+  readonly projectSearch = signal('');
+  readonly selectedProject = signal<any | null>(null);
+  readonly previewDevice = signal<'desktop' | 'mobile'>('desktop');
+  readonly previewNonce = signal(0);
+
+  readonly filteredProjects = computed(() => {
+    const q = this.projectSearch().toLowerCase().trim();
+    if (!q) return this.projects();
+    return this.projects().filter((p) =>
+      [
+        `PR-${String(p.projectId).padStart(4, '0')}`,
+        String(p.projectId),
+        p.userName,
+        p.userEmail,
+        p.projectName,
+        p.actualDomain,
+        p.dysiSlug,
+      ]
+        .join(' ')
+        .toLowerCase()
+        .includes(q),
+    );
+  });
+
+  readonly selectedPreviewUrl = computed<SafeResourceUrl | null>(() => {
+    const proj = this.selectedProject();
+    if (!proj?.dysiSlug) return null;
+    const nonce = this.previewNonce();
+    const url = `/${proj.dysiSlug}?preview=${nonce}`;
+    return this.sanitizer.bypassSecurityTrustResourceUrl(url);
+  });
   readonly adminsWithPermissions = computed(() =>
     this.users()
       .filter((u) => u.email !== 'manirajmca.ac@gmail.com')
@@ -54,7 +89,43 @@ export class SuperAdminComponent implements OnInit {
   }
 
   async loadSuperAdminData(): Promise<void> {
-    await Promise.all([this.loadUsers(), this.loadAccessLogs()]);
+    await Promise.all([this.loadUsers(), this.loadAccessLogs(), this.loadProjects()]);
+  }
+
+  async loadProjects(): Promise<void> {
+    try {
+      const rows = await firstValueFrom(this.http.get<any[]>(`${this.adminUsersApi}/projects`));
+      const list = rows || [];
+      this.projects.set(list);
+      const current = this.selectedProject();
+      if (current) {
+        const stillExists = list.find((p) => p.websiteId === current.websiteId);
+        this.selectedProject.set(stillExists || (list.find((p) => p.dysiSlug) ?? list[0] ?? null));
+      } else if (list.length > 0) {
+        this.selectedProject.set(list.find((p) => p.dysiSlug) ?? list[0]);
+      }
+    } catch (error) {
+      console.error('Failed to load projects from API:', error);
+    }
+  }
+
+  selectProjectRow(proj: any): void {
+    this.selectedProject.set(proj);
+    this.previewNonce.update((v) => v + 1);
+  }
+
+  refreshProjectPreview(): void {
+    this.previewNonce.update((v) => v + 1);
+  }
+
+  formatExternalDomainUrl(domain?: string | null): string {
+    const clean = (domain || '').trim();
+    if (!clean) return '';
+    return /^https?:\/\//i.test(clean) ? clean : `https://${clean}`;
+  }
+
+  formatProjectRef(id: number): string {
+    return `PR-${String(id).padStart(4, '0')}`;
   }
 
   private async loadUsers(): Promise<void> {

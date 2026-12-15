@@ -119,10 +119,21 @@
             <span>Super Admin Portal</span>
           </button>
           }
+          @if (tenantSlug) {
+          <button type="button" class="sidebar-quick-btn sidebar-quick-btn--web" (click)="viewLiveSite()">
+            <i class="fa-solid fa-globe"></i>
+            <span>View My Webpage</span>
+          </button>
+          <button type="button" class="sidebar-quick-btn sidebar-quick-btn--web" (click)="viewOfficialSite()">
+            <i class="fa-solid fa-arrow-up-right-from-square"></i>
+            <span>View Official DySi</span>
+          </button>
+          } @else {
           <button type="button" class="sidebar-quick-btn sidebar-quick-btn--web" (click)="viewLiveSite()">
             <i class="fa-solid fa-arrow-up-right-from-square"></i>
             <span>View Webpage</span>
           </button>
+          }
         </div>
       </div>
 

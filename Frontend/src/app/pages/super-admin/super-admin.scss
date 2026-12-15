@@ -846,3 +846,138 @@
     cursor: not-allowed;
   }
 }
+
+
+/* Projects Tab & Live Webpage Preview */
+.sa-project-row {
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+
+  &:hover {
+    background: rgba(124, 58, 237, 0.05);
+  }
+
+  &.is-selected {
+    background: rgba(124, 58, 237, 0.11);
+  }
+}
+
+.sa-proj-ref {
+  display: inline-block;
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 800;
+  background: #ede9fe;
+  color: #6d28d9;
+}
+
+.sa-domain-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: #2563eb;
+  font-weight: 700;
+  font-size: 0.82rem;
+  text-decoration: none;
+
+  &:hover {
+    text-decoration: underline;
+  }
+
+  &--dysi {
+    color: #7c3aed;
+  }
+}
+
+.sa-device-toggle {
+  display: inline-flex;
+  border: 1px solid rgba(124, 58, 237, 0.25);
+  border-radius: 10px;
+  overflow: hidden;
+
+  button {
+    border: none;
+    background: transparent;
+    padding: 0.42rem 0.75rem;
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: #475569;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+
+    &.active {
+      background: #7c3aed;
+      color: #ffffff;
+    }
+  }
+}
+
+.sa-preview-stage {
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+  overflow: hidden;
+  background: #ffffff;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.08);
+  transition: max-width 0.25s ease;
+  margin: 0 auto;
+  width: 100%;
+
+  &--mobile {
+    max-width: 412px;
+  }
+}
+
+.sa-browser-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.6rem 1rem;
+  background: #f1f5f9;
+  border-bottom: 1px solid #e2e8f0;
+
+  .dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    &--red { background: #ef4444; }
+    &--amber { background: #f59e0b; }
+    &--green { background: #10b981; }
+  }
+}
+
+.sa-browser-url {
+  margin-left: 0.5rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #475569;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 999px;
+  padding: 0.18rem 0.75rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sa-preview-iframe {
+  width: 100%;
+  height: 620px;
+  border: none;
+  display: block;
+  background: #ffffff;
+}
+
+.sa-preview-empty {
+  text-align: center;
+  padding: 3rem 1.5rem;
+  color: #64748b;
+
+  i {
+    font-size: 2.2rem;
+    color: #94a3b8;
+    margin-bottom: 0.5rem;
+  }
+}

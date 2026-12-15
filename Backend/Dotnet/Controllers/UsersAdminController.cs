@@ -105,6 +105,44 @@ public class UsersAdminController : ControllerBase
         return Ok(new { success = true, email, sections = dto.Sections });
     }
 
+    [HttpGet("projects")]
+    public async Task<IActionResult> GetAllProjects(CancellationToken ct)
+    {
+        var sites = await _db.Websites
+            .AsNoTracking()
+            .Include(w => w.OwnerUser)
+            .Include(w => w.ProjectRequest)
+            .OrderByDescending(w => w.UpdatedAt ?? w.CreatedAt)
+            .ToListAsync(ct);
+
+        var items = sites.Select(w => new
+        {
+            websiteId = w.Id,
+            projectId = w.ProjectRequestId ?? w.Id,
+            projectRequestId = w.ProjectRequestId,
+            userName = !string.IsNullOrWhiteSpace(w.OwnerUser?.DisplayName)
+                ? w.OwnerUser.DisplayName
+                : (!string.IsNullOrWhiteSpace(w.ProjectRequest?.FullName)
+                    ? w.ProjectRequest.FullName
+                    : (w.OwnerUser?.Email ?? "DySi User")),
+            userEmail = w.OwnerUser?.Email ?? w.ProjectRequest?.EmailAddress ?? string.Empty,
+            projectName = !string.IsNullOrWhiteSpace(w.BusinessName)
+                ? w.BusinessName
+                : (w.ProjectRequest?.Title ?? "Untitled Project"),
+            actualDomain = !string.IsNullOrWhiteSpace(w.ProjectRequest?.PrimaryDomain)
+                ? w.ProjectRequest.PrimaryDomain
+                : w.DomainName,
+            dysiSlug = w.WebsiteSlug ?? w.NormalizedSubdomain ?? string.Empty,
+            businessType = w.BusinessType,
+            status = !string.IsNullOrWhiteSpace(w.ProjectRequest?.Status) ? w.ProjectRequest.Status : w.Status,
+            isPublished = w.IsPublished,
+            createdAt = w.CreatedAt,
+            updatedAt = w.UpdatedAt ?? w.CreatedAt
+        });
+
+        return Ok(items);
+    }
+
     [HttpGet("access-logs")]
     public async Task<IActionResult> GetAccessLogs(CancellationToken ct)
     {
