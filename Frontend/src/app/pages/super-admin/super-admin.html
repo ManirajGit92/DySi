@@ -224,7 +224,7 @@
                 </td>
                 <td>
                   <span class="date-cell">
-                    {{ u.lastLogin?.seconds ? (u.lastLogin.seconds * 1000 | date:'medium') : 'Never' }}
+                    {{ u.lastLogin ? (u.lastLogin | date:'medium') : 'Never' }}
                   </span>
                 </td>
                 <td class="text-center">
@@ -380,7 +380,7 @@
               <tr>
                 <td>
                   <span class="date-cell">
-                    {{ log.timestamp?.seconds ? (log.timestamp.seconds * 1000 | date:'medium') : 'Just now' }}
+                    {{ log.timestamp ? (log.timestamp | date:'medium') : 'Just now' }}
                   </span>
                 </td>
                 <td>

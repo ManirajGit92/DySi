@@ -1,11 +1,13 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
+import { firstValueFrom } from 'rxjs';
+
+import { environment } from '../../../environments/environment';
 import { WebsiteDataService } from '../../core/services/website-data.service';
 import { ProjectRequirementsComponent } from './project-requirements/project-requirements';
-import { toSignal } from '@angular/core/rxjs-interop';
-import { firstValueFrom } from 'rxjs';
 
 @Component({
   selector: 'app-super-admin',
@@ -14,15 +16,24 @@ import { firstValueFrom } from 'rxjs';
   templateUrl: './super-admin.html',
   styleUrls: ['./super-admin.scss']
 })
-export class SuperAdminComponent {
-  private websiteData = inject(WebsiteDataService);
-  private router = inject(Router);
+export class SuperAdminComponent implements OnInit {
+  private readonly http = inject(HttpClient);
+  private readonly websiteData = inject(WebsiteDataService);
+  private readonly router = inject(Router);
+  private readonly adminUsersApi = `${environment.apiBaseUrl}/admin/users`;
 
   readonly activePortalTab = signal<'users' | 'requirements'>('users');
   readonly user$ = this.websiteData.user$;
-  readonly users = toSignal(this.websiteData.usersWithRoles$, { initialValue: [] });
-  readonly logs = toSignal(this.websiteData.accessControlLogs$, { initialValue: [] });
-  readonly adminsWithPermissions = toSignal(this.websiteData.adminsWithPermissions$, { initialValue: [] });
+  readonly users = signal<any[]>([]);
+  readonly logs = signal<any[]>([]);
+  readonly adminsWithPermissions = computed(() =>
+    this.users()
+      .filter((u) => u.isAdmin || u.isSuperAdmin)
+      .map((u) => ({
+        ...u,
+        sections: u.sections || {},
+      })),
+  );
 
   readonly searchQuery = signal('');
 
@@ -38,6 +49,55 @@ export class SuperAdminComponent {
   readonly filterRole = signal<'all' | 'admin' | 'super_admin' | 'restricted' | 'allowed'>('all');
   readonly logActionFilter = signal<string>('all');
 
+  ngOnInit(): void {
+    void this.loadSuperAdminData();
+  }
+
+  async loadSuperAdminData(): Promise<void> {
+    await Promise.all([this.loadUsers(), this.loadAccessLogs()]);
+  }
+
+  private async loadUsers(): Promise<void> {
+    try {
+      const rows = await firstValueFrom(this.http.get<any[]>(this.adminUsersApi));
+      const mapped = (rows || []).map((u) => {
+        let sections: Record<string, boolean> = {};
+        if (u.sectionPermissionsJson) {
+          try {
+            sections = JSON.parse(u.sectionPermissionsJson) || {};
+          } catch {
+            sections = {};
+          }
+        }
+        return {
+          ...u,
+          uid: String(u.id),
+          photoURL: u.photoUrl || null,
+          providerId: (u.authProvider || '').toLowerCase() === 'google' ? 'google.com' : 'email',
+          lastLogin: u.lastLoginAt || null,
+          sections,
+        };
+      });
+      this.users.set(mapped);
+    } catch (error) {
+      console.error('Failed to load users from API:', error);
+    }
+  }
+
+  private async loadAccessLogs(): Promise<void> {
+    try {
+      const rows = await firstValueFrom(this.http.get<any[]>(`${this.adminUsersApi}/access-logs`));
+      const mapped = (rows || []).map((l) => ({
+        ...l,
+        email: l.targetEmail || l.email || '',
+        timestamp: l.createdAt || l.timestamp || null,
+      }));
+      this.logs.set(mapped);
+    } catch (error) {
+      console.error('Failed to load access logs from API:', error);
+    }
+  }
+
   readonly logActionOptions = computed(() => {
     const actions = new Set(
       this.logs()
@@ -52,7 +112,7 @@ export class SuperAdminComponent {
     if (action === 'all') return this.logs();
     return this.logs().filter((l: any) => l.action === action);
   });
-  
+
   readonly stats = computed(() => {
     const list = this.users();
     return {
@@ -66,14 +126,14 @@ export class SuperAdminComponent {
   readonly filteredUsers = computed(() => {
     const query = this.searchQuery().toLowerCase().trim();
     const roleFilter = this.filterRole();
-    
+
     return this.users().filter(u => {
-      const matchesSearch = 
-        u.email?.toLowerCase().includes(query) || 
+      const matchesSearch =
+        u.email?.toLowerCase().includes(query) ||
         u.displayName?.toLowerCase().includes(query);
-        
+
       if (!matchesSearch) return false;
-      
+
       switch (roleFilter) {
         case 'admin':
           return u.isAdmin;
@@ -96,17 +156,13 @@ export class SuperAdminComponent {
   }
 
   async toggleAdmin(user: any) {
-    const currentUser = await firstValueFrom(this.user$);
-    const performedBy = currentUser?.email || 'Unknown Super Admin';
     try {
-      if (user.isAdmin) {
-        await this.websiteData.removeAdmin(user.email, performedBy);
-      } else {
-        await this.websiteData.grantAdmin(user.email, performedBy);
-      }
+      const endpoint = user.isAdmin ? 'remove-admin' : 'grant-admin';
+      await firstValueFrom(this.http.post(`${this.adminUsersApi}/${endpoint}`, { email: user.email }));
+      await this.loadSuperAdminData();
     } catch (error) {
       console.error('Failed to toggle admin access', error);
-      alert('Action failed. Check console and security rules.');
+      alert('Action failed. Please verify your Super Admin permissions.');
     }
   }
 
@@ -115,32 +171,24 @@ export class SuperAdminComponent {
       alert('Cannot modify default super admin role.');
       return;
     }
-    const currentUser = await firstValueFrom(this.user$);
-    const performedBy = currentUser?.email || 'Unknown Super Admin';
     try {
-      if (user.isSuperAdmin) {
-        await this.websiteData.removeSuperAdmin(user.email, performedBy);
-      } else {
-        await this.websiteData.grantSuperAdmin(user.email, performedBy);
-      }
+      const endpoint = user.isSuperAdmin ? 'remove-super-admin' : 'grant-super-admin';
+      await firstValueFrom(this.http.post(`${this.adminUsersApi}/${endpoint}`, { email: user.email }));
+      await this.loadSuperAdminData();
     } catch (error) {
       console.error('Failed to toggle super admin access', error);
-      alert('Action failed. Check console and security rules.');
+      alert('Action failed. Please verify your Super Admin permissions.');
     }
   }
 
   async toggleAccess(user: any) {
-    const currentUser = await firstValueFrom(this.user$);
-    const performedBy = currentUser?.email || 'Unknown Super Admin';
     try {
-      if (user.isRestricted) {
-        await this.websiteData.allowUser(user.email, performedBy);
-      } else {
-        await this.websiteData.restrictUser(user.email, performedBy);
-      }
+      const endpoint = user.isRestricted ? 'allow' : 'restrict';
+      await firstValueFrom(this.http.post(`${this.adminUsersApi}/${endpoint}`, { email: user.email }));
+      await this.loadSuperAdminData();
     } catch (error) {
       console.error('Failed to toggle user restriction', error);
-      alert('Action failed. Check console and security rules.');
+      alert('Action failed. Please verify your Super Admin permissions.');
     }
   }
 
@@ -149,13 +197,17 @@ export class SuperAdminComponent {
       ...admin.sections,
       [sectionId]: admin.sections[sectionId] === false ? true : false
     };
-    const currentUser = await firstValueFrom(this.user$);
-    const performedBy = currentUser?.email || 'Unknown Super Admin';
     try {
-      await this.websiteData.updateAdminSectionPermission(admin.email, updatedSections, performedBy);
+      await firstValueFrom(
+        this.http.put(`${this.adminUsersApi}/section-permissions`, {
+          email: admin.email,
+          sections: updatedSections,
+        }),
+      );
+      await this.loadSuperAdminData();
     } catch (error) {
       console.error('Failed to update admin section permission', error);
-      alert('Action failed. Check console and security rules.');
+      alert('Action failed. Please verify your Super Admin permissions.');
     }
   }
 
@@ -183,7 +235,7 @@ export class SuperAdminComponent {
     const rows = [
       ['Timestamp', 'Performed By', 'Action', 'Target Account'],
       ...this.filteredLogs().map((l: any) => [
-        l.timestamp?.seconds ? new Date(l.timestamp.seconds * 1000).toISOString() : '',
+        l.timestamp ? new Date(l.timestamp).toISOString() : '',
         l.performedBy || '',
         l.action || '',
         l.email || '',
