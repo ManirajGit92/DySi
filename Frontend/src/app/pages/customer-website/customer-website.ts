@@ -480,8 +480,28 @@ export class CustomerWebsiteComponent implements OnInit, AfterViewInit, OnDestro
       cards: this.safeParseJson(s.cardsJson, []),
       faqs: this.safeParseJson(s.faqsJson, []),
       gallery: this.safeParseJson(s.galleryJson, []),
-      slides: this.safeParseJson(s.slidesJson, []),
+      slides: this.extractSlides(s.slidesJson),
+      contactConfig: this.extractContactConfig(s.slidesJson),
     };
+  }
+
+  private extractSlides(raw: string | null | undefined): WebsiteSection['slides'] {
+    const parsed = this.safeParseJson<any>(raw, []);
+    if (Array.isArray(parsed)) {
+      return parsed;
+    }
+    if (parsed && Array.isArray(parsed.slides)) {
+      return parsed.slides;
+    }
+    return [];
+  }
+
+  private extractContactConfig(raw: string | null | undefined): WebsiteSection['contactConfig'] {
+    const parsed = this.safeParseJson<any>(raw, null);
+    if (parsed && !Array.isArray(parsed) && parsed.contactConfig) {
+      return parsed.contactConfig;
+    }
+    return undefined;
   }
 
   private safeParseJson<T>(raw: string | null | undefined, fallback: T): T {

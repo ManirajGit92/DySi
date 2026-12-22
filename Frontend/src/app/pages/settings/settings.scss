@@ -1217,6 +1217,60 @@ textarea {
   }
 }
 
+.contact-fields-toolbar {
+  margin-top: 1rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid var(--dm-border);
+  flex-wrap: wrap;
+}
+
+.contact-field-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.contact-map-toggle-row {
+  padding-top: 0.25rem;
+}
+
+.checkbox-inline {
+  display: inline-flex !important;
+  flex-direction: row !important;
+  align-items: center;
+  gap: 0.45rem;
+  cursor: pointer;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--dm-text-primary);
+
+  input[type='checkbox'] {
+    width: auto !important;
+    margin: 0;
+    accent-color: var(--dm-primary);
+  }
+}
+
+.field-flags-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 1.25rem;
+  padding-top: 0.2rem;
+}
+
+.readonly-tag {
+  display: inline-block;
+  margin-left: 0.45rem;
+  padding: 0.12rem 0.45rem;
+  border-radius: 999px;
+  background: rgba(37, 99, 235, 0.12);
+  color: var(--dm-primary);
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
 .code-textarea {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 0.8rem !important;

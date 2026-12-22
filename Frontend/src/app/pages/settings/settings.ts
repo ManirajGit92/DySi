@@ -8,6 +8,8 @@ import { SliderModule } from 'primeng/slider';
 import { DialogModule } from 'primeng/dialog';
 
 import {
+  ContactSectionConfig,
+  ContactFormField,
   ContentCard,
   FaqItem,
   FooterSettings,
@@ -225,9 +227,11 @@ export class Settings {
   readonly showCardsSection = signal(false);
   readonly showFaqsSection = signal(false);
   readonly showGallerySection = signal(false);
+  readonly showContactConfigSection = signal(true);
   readonly editorCards = signal<ContentCard[]>([]);
   readonly editorFaqs = signal<FaqItem[]>([]);
   readonly editorGallery = signal<string[]>([]);
+  readonly editorContactConfig = signal<ContactSectionConfig>(this.createDefaultContactConfig());
   readonly cardUploadIndex = signal<number | null>(null);
   readonly galleryUploadIndex = signal<number | null>(null);
   readonly draggedSectionKey = signal<string | null>(null);
@@ -438,6 +442,7 @@ export class Settings {
     this.editorCards.set((section.cards ?? []).map((c) => ({ ...c })));
     this.editorFaqs.set((section.faqs ?? []).map((f) => ({ ...f })));
     this.editorGallery.set([...(section.gallery ?? [])]);
+    this.editorContactConfig.set(this.cloneContactConfig(section.contactConfig));
     this.editorSlides.set(section.slides || []);
     this.previewSection.set(section);
     this.activeTab.set('sections');
@@ -484,6 +489,7 @@ export class Settings {
     this.editorCards.set(defaults.cards.map((c) => ({ ...c })));
     this.editorFaqs.set(defaults.faqs.map((f) => ({ ...f })));
     this.editorGallery.set([...defaults.gallery]);
+    this.editorContactConfig.set(this.createDefaultContactConfig());
     this.editorSlides.set(defaults.slides || []);
 
     const newSection = this.buildSectionFromForm(true);
@@ -521,6 +527,7 @@ export class Settings {
     this.editorCards.set(defaults.cards.map((c) => ({ ...c })));
     this.editorFaqs.set(defaults.faqs.map((f) => ({ ...f })));
     this.editorGallery.set([...defaults.gallery]);
+    this.editorContactConfig.set(this.createDefaultContactConfig());
     this.editorSlides.set(defaults.slides || []);
     this.previewSection.set(this.buildSectionFromForm(false));
     this.status.set(`Loaded default content for "${layout}" layout.`);
@@ -1147,6 +1154,106 @@ export class Settings {
     this.previewSection.set(this.buildSectionFromForm(false));
   }
 
+  private createDefaultContactConfig(): ContactSectionConfig {
+    return {
+      viewStyle: 'split',
+      showMap: true,
+      mapTitle: 'Our Location',
+      mapAddress: 'Chennai, Tamil Nadu, India',
+      mapEmbedUrl: '',
+      fields: [
+        { id: 'name', label: 'Name', type: 'text', placeholder: 'Your name', required: true, readonly: false },
+        { id: 'email', label: 'Email', type: 'email', placeholder: 'you@example.com', required: true, readonly: false },
+        { id: 'message', label: 'Message', type: 'textarea', placeholder: 'Tell us about your project', required: true, readonly: false },
+      ],
+    };
+  }
+
+  private cloneContactConfig(config?: ContactSectionConfig): ContactSectionConfig {
+    if (!config) {
+      return this.createDefaultContactConfig();
+    }
+    return {
+      viewStyle: config.viewStyle || 'split',
+      showMap: config.showMap !== false,
+      mapTitle: config.mapTitle || 'Our Location',
+      mapAddress: config.mapAddress || '',
+      mapEmbedUrl: config.mapEmbedUrl || '',
+      fields: (config.fields ?? []).length
+        ? config.fields.map((f) => ({ ...f }))
+        : this.createDefaultContactConfig().fields,
+    };
+  }
+
+  updateContactConfigField<K extends keyof ContactSectionConfig>(
+    key: K,
+    value: ContactSectionConfig[K],
+  ): void {
+    this.editorContactConfig.set({
+      ...this.editorContactConfig(),
+      [key]: value,
+    });
+    this.previewSection.set(this.buildSectionFromForm(false));
+  }
+
+  addContactFormField(readonly = false): void {
+    const current = this.editorContactConfig();
+    const index = current.fields.length + 1;
+    const newField: ContactFormField = {
+      id: `field-${Date.now()}-${index}`,
+      label: readonly ? `Info Field ${index}` : `Field ${index}`,
+      type: readonly ? 'readonly' : 'text',
+      placeholder: readonly ? '' : 'Enter value...',
+      defaultValue: readonly ? 'Read-only details' : '',
+      required: false,
+      readonly,
+      options: '',
+    };
+    this.editorContactConfig.set({
+      ...current,
+      fields: [...current.fields, newField],
+    });
+    this.previewSection.set(this.buildSectionFromForm(false));
+  }
+
+  updateContactFormField(
+    index: number,
+    key: keyof ContactFormField,
+    value: string | boolean,
+  ): void {
+    const current = this.editorContactConfig();
+    const fields = current.fields.map((field, i) => {
+      if (i !== index) return field;
+      const updated = { ...field, [key]: value };
+      if (key === 'type' && value === 'readonly') {
+        updated.readonly = true;
+        updated.required = false;
+      } else if (key === 'readonly' && value === true) {
+        updated.required = false;
+      }
+      return updated;
+    });
+    this.editorContactConfig.set({ ...current, fields });
+    this.previewSection.set(this.buildSectionFromForm(false));
+  }
+
+  moveContactFormField(index: number, direction: 'up' | 'down'): void {
+    const current = this.editorContactConfig();
+    const fields = [...current.fields];
+    const targetIndex = direction === 'up' ? index - 1 : index + 1;
+    if (targetIndex < 0 || targetIndex >= fields.length) return;
+    [fields[index], fields[targetIndex]] = [fields[targetIndex], fields[index]];
+    this.editorContactConfig.set({ ...current, fields });
+    this.previewSection.set(this.buildSectionFromForm(false));
+  }
+
+  removeContactFormField(index: number): void {
+    const current = this.editorContactConfig();
+    const fields = current.fields.filter((_, i) => i !== index);
+    this.editorContactConfig.set({ ...current, fields });
+    this.previewSection.set(this.buildSectionFromForm(false));
+  }
+
   async uploadSlideImage(event: Event): Promise<void> {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
@@ -1506,6 +1613,7 @@ export class Settings {
       order: value.order,
       bgTransparency: Number(value.bgTransparency) !== undefined ? Number(value.bgTransparency) : 22,
       slides: this.editorSlides(),
+      contactConfig: value.layoutType === 'contact' ? this.editorContactConfig() : undefined,
       cards,
       faqs,
       gallery,

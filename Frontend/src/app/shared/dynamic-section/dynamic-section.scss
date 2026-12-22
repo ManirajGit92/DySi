@@ -553,6 +553,89 @@
   gap: 1rem;
 }
 
+.contact-layout--stacked,
+.contact-layout--centered,
+.contact-layout--cards-top {
+  grid-template-columns: 1fr;
+  gap: 1.5rem;
+}
+
+.contact-centered-form {
+  max-width: 680px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+.info-list--row {
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+}
+
+.map-embed-card {
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.map-embed-header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 0.85rem 1rem;
+  border-bottom: 1px solid rgba(15, 23, 42, 0.08);
+  font-size: 0.9rem;
+
+  i {
+    color: var(--primary);
+  }
+
+  span {
+    color: var(--muted);
+    font-size: 0.85rem;
+    margin-left: auto;
+  }
+
+  .map-open-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 0.82rem;
+    font-weight: 700;
+    color: var(--primary);
+    text-decoration: none;
+    margin-left: auto;
+
+    &:hover {
+      text-decoration: underline;
+    }
+  }
+}
+
+.contact-map-iframe {
+  width: 100%;
+  min-height: 260px;
+  height: 100%;
+  border: 0;
+  display: block;
+}
+
+.contact-field-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.required-star {
+  color: #dc2626;
+}
+
+.readonly-input {
+  background: rgba(15, 23, 42, 0.05) !important;
+  color: var(--muted) !important;
+  cursor: default;
+  border-style: dashed !important;
+}
+
 .info-list,
 .contact-form,
 .faq-list {

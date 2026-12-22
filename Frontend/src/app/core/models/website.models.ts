@@ -32,6 +32,30 @@ export interface HeroSlide {
   textPosition?: 'left' | 'center' | 'right';
 }
 
+export type ContactViewStyle = 'split' | 'stacked' | 'centered' | 'cards-top';
+
+export type ContactFieldType = 'text' | 'email' | 'tel' | 'textarea' | 'select' | 'readonly';
+
+export interface ContactFormField {
+  id: string;
+  label: string;
+  type: ContactFieldType;
+  placeholder?: string;
+  defaultValue?: string;
+  required?: boolean;
+  readonly?: boolean;
+  options?: string;
+}
+
+export interface ContactSectionConfig {
+  viewStyle: ContactViewStyle;
+  showMap: boolean;
+  mapTitle?: string;
+  mapAddress?: string;
+  mapEmbedUrl?: string;
+  fields: ContactFormField[];
+}
+
 export interface WebsiteSection {
   id?: string;
   ownerUid?: string;
@@ -55,6 +79,7 @@ export interface WebsiteSection {
   gallery: string[];
   bgTransparency?: number;
   slides?: HeroSlide[];
+  contactConfig?: ContactSectionConfig;
   createdDate?: Date | Timestamp;
   updatedDate?: Date | Timestamp;
 }

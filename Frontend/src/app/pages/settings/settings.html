@@ -384,6 +384,209 @@
             </div>
             }
 
+            @if (sectionForm.value.layoutType === 'contact') {
+            <div class="field-wide advanced-drawer contact-config-drawer">
+              <button type="button" class="advanced-toggle-btn" (click)="showContactConfigSection.set(!showContactConfigSection())">
+                <span>
+                  <i class="fa-solid fa-address-book"></i>
+                  Contact Us View, Map Location &amp; Form Fields ({{ editorContactConfig().fields.length }})
+                </span>
+                <i class="fa-solid" [class.fa-chevron-down]="!showContactConfigSection()" [class.fa-chevron-up]="showContactConfigSection()"></i>
+              </button>
+
+              @if (showContactConfigSection()) {
+              <div class="advanced-body structured-editor-body">
+                <div class="form-grid-2">
+                  <div class="field-group field-wide">
+                    <label><i class="fa-solid fa-table-columns"></i> Contact Us Page View</label>
+                    <select
+                      [value]="editorContactConfig().viewStyle"
+                      (change)="updateContactConfigField('viewStyle', $any($event.target).value)"
+                    >
+                      <option value="split">Split View (Info &amp; Map Left, Form Right)</option>
+                      <option value="stacked">Stacked View (Info &amp; Form Top, Full-Width Map Bottom)</option>
+                      <option value="centered">Centered View (Centered Form Top, Info &amp; Map Below)</option>
+                      <option value="cards-top">Cards Top View (Info Cards Grid Top, Map &amp; Form Below)</option>
+                    </select>
+                  </div>
+
+                  <div class="field-group field-wide contact-map-toggle-row">
+                    <label class="checkbox-inline">
+                      <input
+                        type="checkbox"
+                        [checked]="editorContactConfig().showMap"
+                        (change)="updateContactConfigField('showMap', $any($event.target).checked)"
+                      />
+                      <span>Show Map Location on Contact Us Page</span>
+                    </label>
+                  </div>
+
+                  @if (editorContactConfig().showMap) {
+                  <div class="field-group">
+                    <label><i class="fa-solid fa-map-pin"></i> Map Title</label>
+                    <input
+                      [value]="editorContactConfig().mapTitle || ''"
+                      (input)="updateContactConfigField('mapTitle', $any($event.target).value)"
+                      placeholder="e.g. Visit Our Office"
+                    />
+                  </div>
+                  <div class="field-group">
+                    <label><i class="fa-solid fa-location-dot"></i> Map Location / Address</label>
+                    <input
+                      [value]="editorContactConfig().mapAddress || ''"
+                      (input)="updateContactConfigField('mapAddress', $any($event.target).value)"
+                      placeholder="e.g. 123 Anna Salai, Chennai, India"
+                    />
+                  </div>
+                  <div class="field-group field-wide">
+                    <label><i class="fa-solid fa-link"></i> Custom Google Maps Embed URL (optional)</label>
+                    <input
+                      [value]="editorContactConfig().mapEmbedUrl || ''"
+                      (input)="updateContactConfigField('mapEmbedUrl', $any($event.target).value)"
+                      placeholder="https://www.google.com/maps/embed?pb=... (leave blank to auto-map from Address)"
+                    />
+                    @if ((editorContactConfig().mapEmbedUrl || '').includes('maps.app.goo.gl') || (editorContactConfig().mapEmbedUrl || '').includes('goo.gl/maps')) {
+                    <small class="structured-hint">
+                      Short share links (maps.app.goo.gl) cannot be embedded directly in an iframe. Your Map Location / Address will be embedded on the map, and this link will appear as an "Open in Maps" button — or paste the Embed URL from Google Maps → Share → Embed a map.
+                    </small>
+                    }
+                  </div>
+                  }
+                </div>
+
+                <div class="structured-toolbar contact-fields-toolbar">
+                  <span class="structured-hint">Customize form fields, add read-only info fields, or remove fields.</span>
+                  <div class="contact-field-actions">
+                    <button type="button" class="dysi-btn dysi-btn--outline dysi-btn--sm" (click)="addContactFormField(false)">
+                      <i class="fa-solid fa-plus"></i>
+                      Add Field
+                    </button>
+                    <button type="button" class="dysi-btn dysi-btn--outline dysi-btn--sm" (click)="addContactFormField(true)">
+                      <i class="fa-solid fa-lock"></i>
+                      Add Read-Only Field
+                    </button>
+                  </div>
+                </div>
+
+                @if (editorContactConfig().fields.length === 0) {
+                <p class="structured-empty">No form fields configured. Click "Add Field" to create one.</p>
+                } @else {
+                <div class="structured-items-list">
+                  @for (field of editorContactConfig().fields; track field.id; let i = $index) {
+                  <div class="structured-item-card">
+                    <div class="structured-item-head">
+                      <strong>
+                        Field #{{ i + 1 }}: {{ field.label || 'Untitled' }}
+                        @if (field.readonly || field.type === 'readonly') {
+                        <span class="readonly-tag">Read-Only</span>
+                        }
+                      </strong>
+                      <div class="slide-actions-btns">
+                        <button type="button" class="icon-mini-btn" title="Move Up" [disabled]="i === 0" (click)="moveContactFormField(i, 'up')">
+                          <i class="fa-solid fa-arrow-up"></i>
+                        </button>
+                        <button type="button" class="icon-mini-btn" title="Move Down" [disabled]="i === editorContactConfig().fields.length - 1" (click)="moveContactFormField(i, 'down')">
+                          <i class="fa-solid fa-arrow-down"></i>
+                        </button>
+                        <button type="button" class="row-icon-btn row-icon-btn--delete" title="Remove field" (click)="removeContactFormField(i)">
+                          <i class="fa-solid fa-trash-can"></i>
+                        </button>
+                      </div>
+                    </div>
+
+                    <div class="form-grid-2">
+                      <div class="field-group">
+                        <label>Field Label</label>
+                        <input
+                          [value]="field.label"
+                          (input)="updateContactFormField(i, 'label', $any($event.target).value)"
+                          placeholder="e.g. Phone Number"
+                        />
+                      </div>
+                      <div class="field-group">
+                        <label>Field Type</label>
+                        <select
+                          [value]="field.type"
+                          (change)="updateContactFormField(i, 'type', $any($event.target).value)"
+                        >
+                          <option value="text">Text</option>
+                          <option value="email">Email</option>
+                          <option value="tel">Phone</option>
+                          <option value="textarea">Message / Textarea</option>
+                          <option value="select">Dropdown (Select)</option>
+                          <option value="readonly">Read-Only Field</option>
+                        </select>
+                      </div>
+
+                      @if (field.readonly || field.type === 'readonly') {
+                      <div class="field-group field-wide">
+                        <label>Read-Only Value</label>
+                        <input
+                          [value]="field.defaultValue || ''"
+                          (input)="updateContactFormField(i, 'defaultValue', $any($event.target).value)"
+                          placeholder="Value displayed to visitors (cannot be edited)"
+                        />
+                      </div>
+                      } @else {
+                      <div class="field-group">
+                        <label>Placeholder</label>
+                        <input
+                          [value]="field.placeholder || ''"
+                          (input)="updateContactFormField(i, 'placeholder', $any($event.target).value)"
+                          placeholder="e.g. Enter your phone..."
+                        />
+                      </div>
+                      <div class="field-group">
+                        <label>Default Value (optional)</label>
+                        <input
+                          [value]="field.defaultValue || ''"
+                          (input)="updateContactFormField(i, 'defaultValue', $any($event.target).value)"
+                          placeholder="Pre-filled value"
+                        />
+                      </div>
+                      }
+
+                      @if (field.type === 'select') {
+                      <div class="field-group field-wide">
+                        <label>Dropdown Options (comma-separated)</label>
+                        <input
+                          [value]="field.options || ''"
+                          (input)="updateContactFormField(i, 'options', $any($event.target).value)"
+                          placeholder="e.g. Website Design, E-Commerce, Support"
+                        />
+                      </div>
+                      }
+
+                      <div class="field-group field-wide field-flags-row">
+                        <label class="checkbox-inline">
+                          <input
+                            type="checkbox"
+                            [checked]="!!field.readonly || field.type === 'readonly'"
+                            [disabled]="field.type === 'readonly'"
+                            (change)="updateContactFormField(i, 'readonly', $any($event.target).checked)"
+                          />
+                          <span>Read-Only</span>
+                        </label>
+                        <label class="checkbox-inline">
+                          <input
+                            type="checkbox"
+                            [checked]="!!field.required"
+                            [disabled]="!!field.readonly || field.type === 'readonly'"
+                            (change)="updateContactFormField(i, 'required', $any($event.target).checked)"
+                          />
+                          <span>Required</span>
+                        </label>
+                      </div>
+                    </div>
+                  </div>
+                  }
+                </div>
+                }
+              </div>
+              }
+            </div>
+            }
+
             <!-- Collapsible Styling & CTA -->
             <div class="field-wide advanced-drawer">
               <button type="button" class="advanced-toggle-btn" (click)="showAdvancedFields.set(!showAdvancedFields())">

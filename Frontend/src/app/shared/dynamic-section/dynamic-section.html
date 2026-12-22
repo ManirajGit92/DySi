@@ -246,42 +246,178 @@
       }
     }
     @case ('contact') {
-    <div class="contact-layout">
-      <div class="info-list">
-        @for (card of section.cards; track card.title) {
-        <article class="card info-card">
-          <i [class]="card.icon"></i>
-          <div>
-            <strong>{{ card.title }}</strong>
-            <span>{{ card.description }}</span>
+    <ng-template #contactMapBlock>
+      @if (getContactConfig().showMap) {
+        @if (getContactMapUrl(); as mapUrl) {
+        <div class="card map-embed-card">
+          @if (getContactConfig().mapTitle || contactExternalMapUrl()) {
+          <div class="map-embed-header">
+            <i class="fa-solid fa-map-location-dot"></i>
+            <strong>{{ getContactConfig().mapTitle || 'Our Location' }}</strong>
+            @if (getContactConfig().mapAddress) {
+            <span>{{ getContactConfig().mapAddress }}</span>
+            }
+            @if (contactExternalMapUrl(); as extUrl) {
+            <a class="map-open-link" [href]="extUrl" target="_blank" rel="noopener noreferrer">
+              Open in Maps <i class="fa-solid fa-arrow-up-right-from-square"></i>
+            </a>
+            }
           </div>
-        </article>
-        }
+          }
+          <iframe
+            class="contact-map-iframe"
+            [src]="mapUrl"
+            loading="lazy"
+            referrerpolicy="no-referrer-when-downgrade"
+            allowfullscreen
+            [title]="getContactConfig().mapTitle || 'Location Map'"
+          ></iframe>
+        </div>
+        } @else {
         <div class="card map-placeholder">
           <i class="fa-solid fa-map-location-dot"></i>
-          <span>Google Map Placeholder</span>
+          <span>{{ getContactConfig().mapTitle || 'Google Map Placeholder' }}</span>
+          @if (contactExternalMapUrl(); as extUrl) {
+          <a class="btn btn--primary" [href]="extUrl" target="_blank" rel="noopener noreferrer">
+            Open in Google Maps <i class="fa-solid fa-arrow-up-right-from-square"></i>
+          </a>
+          }
         </div>
-      </div>
+        }
+      }
+    </ng-template>
 
+    <ng-template #contactFormBlock>
       <form class="card contact-form" (ngSubmit)="submitContact()">
-        <label>
-          Name
-          <input name="name" required placeholder="Your name" />
+        @for (field of getContactConfig().fields; track field.id) {
+        <label [class.contact-field--readonly]="field.readonly || field.type === 'readonly'">
+          <span class="contact-field-label">
+            {{ field.label }}
+            @if (field.required && !field.readonly && field.type !== 'readonly') {
+            <span class="required-star">*</span>
+            }
+          </span>
+
+          @if (field.readonly || field.type === 'readonly') {
+          <input
+            [name]="field.id"
+            [value]="field.defaultValue || ''"
+            readonly
+            class="readonly-input"
+          />
+          } @else if (field.type === 'textarea') {
+          <textarea
+            [name]="field.id"
+            rows="4"
+            [required]="!!field.required"
+            [placeholder]="field.placeholder || ''"
+            [value]="field.defaultValue || ''"
+          ></textarea>
+          } @else if (field.type === 'select') {
+          <select [name]="field.id" [required]="!!field.required">
+            <option value="">{{ field.placeholder || 'Select an option' }}</option>
+            @for (opt of parseSelectOptions(field.options); track opt) {
+            <option [value]="opt" [selected]="field.defaultValue === opt">{{ opt }}</option>
+            }
+          </select>
+          } @else {
+          <input
+            [name]="field.id"
+            [type]="field.type === 'email' ? 'email' : field.type === 'tel' ? 'tel' : 'text'"
+            [required]="!!field.required"
+            [placeholder]="field.placeholder || ''"
+            [value]="field.defaultValue || ''"
+          />
+          }
         </label>
-        <label>
-          Email
-          <input name="email" type="email" required placeholder="you@example.com" />
-        </label>
-        <label>
-          Message
-          <textarea name="message" rows="5" required placeholder="Tell us about your project"></textarea>
-        </label>
+        }
         <button class="btn btn--primary" type="submit">{{ section.buttonText || 'Send Message' }}</button>
         @if (formStatus()) {
         <p class="form-status">{{ formStatus() }}</p>
         }
       </form>
-    </div>
+    </ng-template>
+
+    @switch (getContactConfig().viewStyle) {
+      @case ('stacked') {
+      <div class="contact-layout contact-layout--stacked">
+        <div class="contact-layout">
+          <div class="info-list">
+            @for (card of section.cards; track $index) {
+            <article class="card info-card">
+              <i [class]="card.icon"></i>
+              <div>
+                <strong>{{ card.title }}</strong>
+                <span>{{ card.description }}</span>
+              </div>
+            </article>
+            }
+          </div>
+          <ng-container *ngTemplateOutlet="contactFormBlock"></ng-container>
+        </div>
+        <ng-container *ngTemplateOutlet="contactMapBlock"></ng-container>
+      </div>
+      }
+      @case ('centered') {
+      <div class="contact-layout contact-layout--centered">
+        <div class="contact-centered-form">
+          <ng-container *ngTemplateOutlet="contactFormBlock"></ng-container>
+        </div>
+        @if (section.cards.length > 0) {
+        <div class="info-list info-list--row">
+          @for (card of section.cards; track $index) {
+          <article class="card info-card">
+            <i [class]="card.icon"></i>
+            <div>
+              <strong>{{ card.title }}</strong>
+              <span>{{ card.description }}</span>
+            </div>
+          </article>
+          }
+        </div>
+        }
+        <ng-container *ngTemplateOutlet="contactMapBlock"></ng-container>
+      </div>
+      }
+      @case ('cards-top') {
+      <div class="contact-layout contact-layout--cards-top">
+        @if (section.cards.length > 0) {
+        <div class="info-list info-list--row">
+          @for (card of section.cards; track $index) {
+          <article class="card info-card">
+            <i [class]="card.icon"></i>
+            <div>
+              <strong>{{ card.title }}</strong>
+              <span>{{ card.description }}</span>
+            </div>
+          </article>
+          }
+        </div>
+        }
+        <div class="contact-layout">
+          <ng-container *ngTemplateOutlet="contactMapBlock"></ng-container>
+          <ng-container *ngTemplateOutlet="contactFormBlock"></ng-container>
+        </div>
+      </div>
+      }
+      @default {
+      <div class="contact-layout">
+        <div class="info-list">
+          @for (card of section.cards; track $index) {
+          <article class="card info-card">
+            <i [class]="card.icon"></i>
+            <div>
+              <strong>{{ card.title }}</strong>
+              <span>{{ card.description }}</span>
+            </div>
+          </article>
+          }
+          <ng-container *ngTemplateOutlet="contactMapBlock"></ng-container>
+        </div>
+        <ng-container *ngTemplateOutlet="contactFormBlock"></ng-container>
+      </div>
+      }
+    }
     }
     @case ('faq') {
     <div class="faq-list">

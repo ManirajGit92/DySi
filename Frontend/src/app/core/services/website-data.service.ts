@@ -20,8 +20,10 @@ import { Observable, BehaviorSubject, catchError, combineLatest, firstValueFrom,
 import { environment } from '../../../environments/environment';
 
 import {
+  ContactSectionConfig,
   FooterSettings,
   HeaderSettings,
+  HeroSlide,
   MenuItem,
   ThemeSettings,
   WebsiteSection,
@@ -277,7 +279,8 @@ export class WebsiteDataService {
                 cards: this.safeParseJson(s.cardsJson, []),
                 faqs: this.safeParseJson(s.faqsJson, []),
                 gallery: this.safeParseJson(s.galleryJson, []),
-                slides: this.safeParseJson(s.slidesJson, []),
+                slides: this.extractSlides(s.slidesJson),
+                contactConfig: this.extractContactConfig(s.slidesJson),
               }))
             : this.sectionsModifiedInSession
               ? []
@@ -567,7 +570,7 @@ export class WebsiteDataService {
       cardsJson: JSON.stringify(section.cards || []),
       faqsJson: JSON.stringify(section.faqs || []),
       galleryJson: JSON.stringify(section.gallery || []),
-      slidesJson: JSON.stringify(section.slides || []),
+      slidesJson: this.serializeSlidesOrContact(section),
     };
     const numericId = section.id && /^\d+$/.test(section.id) ? Number(section.id) : null;
     if (numericId) {
@@ -608,7 +611,7 @@ export class WebsiteDataService {
             cardsJson: JSON.stringify(section.cards || []),
             faqsJson: JSON.stringify(section.faqs || []),
             galleryJson: JSON.stringify(section.gallery || []),
-            slidesJson: JSON.stringify(section.slides || []),
+            slidesJson: this.serializeSlidesOrContact(section),
           }),
         );
       }
@@ -728,7 +731,7 @@ export class WebsiteDataService {
           cardsJson: JSON.stringify(s.cards || []),
           faqsJson: JSON.stringify(s.faqs || []),
           galleryJson: JSON.stringify(s.gallery || []),
-          slidesJson: JSON.stringify(s.slides || []),
+          slidesJson: this.serializeSlidesOrContact(s),
         })),
         themeSettingsJson: JSON.stringify(payload.theme),
         headerSettingsJson: JSON.stringify(payload.header),
@@ -757,6 +760,35 @@ export class WebsiteDataService {
   async deleteContentHistory(id: number): Promise<void> {
     const scopeQuery = this.getCmsScopeQuery('?');
     await firstValueFrom(this.http.delete(`${this.cmsBaseUrl}/history/${id}${scopeQuery}`));
+  }
+
+  private extractSlides(raw: string | null | undefined): HeroSlide[] {
+    const parsed = this.safeParseJson<any>(raw, []);
+    if (Array.isArray(parsed)) {
+      return parsed;
+    }
+    if (parsed && Array.isArray(parsed.slides)) {
+      return parsed.slides;
+    }
+    return [];
+  }
+
+  private extractContactConfig(raw: string | null | undefined): ContactSectionConfig | undefined {
+    const parsed = this.safeParseJson<any>(raw, null);
+    if (parsed && !Array.isArray(parsed) && parsed.contactConfig) {
+      return parsed.contactConfig as ContactSectionConfig;
+    }
+    return undefined;
+  }
+
+  private serializeSlidesOrContact(section: WebsiteSection): string {
+    if (section.contactConfig) {
+      return JSON.stringify({
+        slides: section.slides || [],
+        contactConfig: section.contactConfig,
+      });
+    }
+    return JSON.stringify(section.slides || []);
   }
 
   private safeParseJson<T>(raw: string | null | undefined, fallback: T): T {
@@ -1124,6 +1156,18 @@ export const defaultSections: WebsiteSection[] = [
     ],
     faqs: [],
     gallery: [],
+    contactConfig: {
+      viewStyle: 'split',
+      showMap: true,
+      mapTitle: 'Our Location',
+      mapAddress: 'Bengaluru, India',
+      mapEmbedUrl: '',
+      fields: [
+        { id: 'name', label: 'Name', type: 'text', placeholder: 'Your name', required: true, readonly: false },
+        { id: 'email', label: 'Email', type: 'email', placeholder: 'you@example.com', required: true, readonly: false },
+        { id: 'message', label: 'Message', type: 'textarea', placeholder: 'Tell us about your project', required: true, readonly: false },
+      ],
+    },
   },
   {
     id: 'faq',
