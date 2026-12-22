@@ -376,15 +376,93 @@
 
 .content-card {
   padding: 1.35rem;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+
+  .content-card__img {
+    width: 100%;
+    height: 170px;
+    object-fit: cover;
+    border-radius: 12px;
+    margin-bottom: 1rem;
+  }
+
+  .content-card__subtitle {
+    display: block;
+    margin-top: 0.65rem;
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--primary);
+  }
 
   h3 {
-    margin: 1rem 0 0.45rem;
+    margin: 0.5rem 0 0.45rem;
   }
 
   p {
     margin: 0;
     color: var(--muted);
     line-height: 1.7;
+  }
+
+  .content-card__link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    margin-top: auto;
+    padding-top: 0.9rem;
+    font-weight: 700;
+    font-size: 0.9rem;
+    color: var(--primary);
+    text-decoration: none;
+
+    &:hover {
+      text-decoration: underline;
+    }
+  }
+}
+
+.cards-carousel {
+  display: block;
+  margin-top: 2.4rem;
+
+  .cards-carousel__item {
+    padding: 0.4rem 0.5rem;
+    height: 100%;
+  }
+
+  ::ng-deep {
+    .p-carousel-content {
+      position: relative;
+      align-items: center;
+    }
+
+    .p-carousel-prev-button,
+    .p-carousel-next-button {
+      flex-shrink: 0;
+      width: 2.6rem;
+      height: 2.6rem;
+      border-radius: 50%;
+      background: var(--surface, #ffffff);
+      border: 1px solid rgba(15, 23, 42, 0.14);
+      color: var(--primary, #2563eb);
+      box-shadow: 0 6px 18px rgba(15, 23, 42, 0.1);
+      transition: transform 0.2s ease, background 0.2s ease, color 0.2s ease;
+
+      &:hover {
+        background: var(--primary, #2563eb);
+        color: #ffffff;
+        transform: scale(1.06);
+      }
+    }
+
+    .p-carousel-indicator-list {
+      margin-top: 1rem;
+      gap: 0.4rem;
+    }
   }
 }
 

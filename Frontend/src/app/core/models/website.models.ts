@@ -62,8 +62,10 @@ export interface WebsiteSection {
 export interface ContentCard {
   icon: string;
   title: string;
+  subtitle?: string;
   description: string;
   imageUrl?: string;
+  link?: string;
   meta?: string;
   rating?: number;
 }

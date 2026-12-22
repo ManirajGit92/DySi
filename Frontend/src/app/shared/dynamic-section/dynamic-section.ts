@@ -36,6 +36,11 @@ export class DynamicSectionComponent {
   readonly openFaq = signal(0);
   readonly isImageValid = signal(false);
 
+  readonly cardsResponsiveOptions = [
+    { breakpoint: '1024px', numVisible: 2, numScroll: 1 },
+    { breakpoint: '640px', numVisible: 1, numScroll: 1 },
+  ];
+
   constructor(private readonly imageValidator: ImageValidatorService) {}
 
   private validateSectionImage(): void {

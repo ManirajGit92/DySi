@@ -384,12 +384,12 @@
             </div>
             }
 
-            <!-- Collapsible Advanced Styling, CTA & JSON Data -->
+            <!-- Collapsible Styling & CTA -->
             <div class="field-wide advanced-drawer">
               <button type="button" class="advanced-toggle-btn" (click)="showAdvancedFields.set(!showAdvancedFields())">
                 <span>
                   <i class="fa-solid fa-sliders"></i>
-                  Button, Colors, Typography &amp; Structured JSON Data
+                  Button, Colors &amp; Typography
                 </span>
                 <i class="fa-solid" [class.fa-chevron-down]="!showAdvancedFields()" [class.fa-chevron-up]="showAdvancedFields()"></i>
               </button>
@@ -420,18 +420,183 @@
                   <label><i class="fa-solid fa-text-height"></i> Font Size</label>
                   <input formControlName="fontSize" />
                 </div>
-                <div class="field-group field-wide">
-                  <label><i class="fa-solid fa-code"></i> Cards JSON</label>
-                  <textarea rows="6" formControlName="cardsJson" class="code-textarea"></textarea>
+              </div>
+              }
+            </div>
+
+            <!-- Collapsible Cards Editor -->
+            <div class="field-wide advanced-drawer">
+              <button type="button" class="advanced-toggle-btn" (click)="showCardsSection.set(!showCardsSection())">
+                <span>
+                  <i class="fa-solid fa-grip"></i>
+                  Cards ({{ editorCards().length }})
+                </span>
+                <i class="fa-solid" [class.fa-chevron-down]="!showCardsSection()" [class.fa-chevron-up]="showCardsSection()"></i>
+              </button>
+
+              @if (showCardsSection()) {
+              <div class="advanced-body structured-editor-body">
+                <div class="structured-toolbar">
+                  <span class="structured-hint">Add and customize cards for this section.</span>
+                  <button type="button" class="dysi-btn dysi-btn--outline dysi-btn--sm" (click)="addCard()">
+                    <i class="fa-solid fa-plus"></i>
+                    Add Card
+                  </button>
                 </div>
-                <div class="field-group field-wide">
-                  <label><i class="fa-solid fa-circle-question"></i> FAQ JSON</label>
-                  <textarea rows="4" formControlName="faqsJson" class="code-textarea"></textarea>
+
+                @if (editorCards().length === 0) {
+                <p class="structured-empty">No cards added yet. Click "Add Card" to create one.</p>
+                } @else {
+                <div class="structured-items-list">
+                  @for (card of editorCards(); track $index; let i = $index) {
+                  <div class="structured-item-card">
+                    <div class="structured-item-head">
+                      <strong>Card #{{ i + 1 }}</strong>
+                      <button type="button" class="row-icon-btn row-icon-btn--delete" title="Remove card" (click)="removeCard(i)">
+                        <i class="fa-solid fa-trash-can"></i>
+                      </button>
+                    </div>
+                    <div class="form-grid-2">
+                      <div class="field-group">
+                        <label>Title</label>
+                        <input [value]="card.title" (input)="updateCard(i, 'title', $any($event.target).value)" placeholder="Card title" />
+                      </div>
+                      <div class="field-group">
+                        <label>Subtitle</label>
+                        <input [value]="card.subtitle || ''" (input)="updateCard(i, 'subtitle', $any($event.target).value)" placeholder="Card subtitle" />
+                      </div>
+                      <div class="field-group field-wide">
+                        <label>Details</label>
+                        <textarea rows="2" [value]="card.description" (input)="updateCard(i, 'description', $any($event.target).value)" placeholder="Card details or description"></textarea>
+                      </div>
+                      <div class="field-group">
+                        <label>Image URL</label>
+                        <div class="inline-upload-row">
+                          <input [value]="card.imageUrl || ''" (input)="updateCard(i, 'imageUrl', $any($event.target).value)" placeholder="https://... or upload" />
+                          <label class="upload-pill-btn" title="Upload image from local">
+                            <i class="fa-solid" [class.fa-spinner]="cardUploadIndex() === i" [class.fa-spin]="cardUploadIndex() === i" [class.fa-upload]="cardUploadIndex() !== i"></i>
+                            <input type="file" accept="image/*" hidden (change)="uploadCardImage(i, $event)" />
+                          </label>
+                        </div>
+                      </div>
+                      <div class="field-group">
+                        <label>Link</label>
+                        <input [value]="card.link || ''" (input)="updateCard(i, 'link', $any($event.target).value)" placeholder="/services or https://..." />
+                      </div>
+                      <div class="field-group field-wide">
+                        <label>Icon Class (optional)</label>
+                        <input [value]="card.icon || ''" (input)="updateCard(i, 'icon', $any($event.target).value)" placeholder="e.g. fa-solid fa-star" />
+                      </div>
+                    </div>
+                  </div>
+                  }
                 </div>
-                <div class="field-group field-wide">
-                  <label><i class="fa-regular fa-images"></i> Gallery JSON</label>
-                  <textarea rows="3" formControlName="galleryJson" class="code-textarea"></textarea>
+                }
+              </div>
+              }
+            </div>
+
+            <!-- Collapsible FAQ Editor -->
+            <div class="field-wide advanced-drawer">
+              <button type="button" class="advanced-toggle-btn" (click)="showFaqsSection.set(!showFaqsSection())">
+                <span>
+                  <i class="fa-solid fa-circle-question"></i>
+                  FAQ ({{ editorFaqs().length }})
+                </span>
+                <i class="fa-solid" [class.fa-chevron-down]="!showFaqsSection()" [class.fa-chevron-up]="showFaqsSection()"></i>
+              </button>
+
+              @if (showFaqsSection()) {
+              <div class="advanced-body structured-editor-body">
+                <div class="structured-toolbar">
+                  <span class="structured-hint">Add questions and answers for the FAQ section.</span>
+                  <button type="button" class="dysi-btn dysi-btn--outline dysi-btn--sm" (click)="addFaq()">
+                    <i class="fa-solid fa-plus"></i>
+                    Add FAQ
+                  </button>
                 </div>
+
+                @if (editorFaqs().length === 0) {
+                <p class="structured-empty">No FAQ items added yet. Click "Add FAQ" to create one.</p>
+                } @else {
+                <div class="structured-items-list">
+                  @for (faq of editorFaqs(); track $index; let i = $index) {
+                  <div class="structured-item-card">
+                    <div class="structured-item-head">
+                      <strong>FAQ #{{ i + 1 }}</strong>
+                      <button type="button" class="row-icon-btn row-icon-btn--delete" title="Remove FAQ" (click)="removeFaq(i)">
+                        <i class="fa-solid fa-trash-can"></i>
+                      </button>
+                    </div>
+                    <div class="form-grid-2">
+                      <div class="field-group field-wide">
+                        <label>Question</label>
+                        <input [value]="faq.question" (input)="updateFaq(i, 'question', $any($event.target).value)" placeholder="Enter question..." />
+                      </div>
+                      <div class="field-group field-wide">
+                        <label>Answer</label>
+                        <textarea rows="3" [value]="faq.answer" (input)="updateFaq(i, 'answer', $any($event.target).value)" placeholder="Enter answer..."></textarea>
+                      </div>
+                    </div>
+                  </div>
+                  }
+                </div>
+                }
+              </div>
+              }
+            </div>
+
+            <!-- Collapsible Image Gallery Editor -->
+            <div class="field-wide advanced-drawer">
+              <button type="button" class="advanced-toggle-btn" (click)="showGallerySection.set(!showGallerySection())">
+                <span>
+                  <i class="fa-regular fa-images"></i>
+                  Image Gallery ({{ editorGallery().length }})
+                </span>
+                <i class="fa-solid" [class.fa-chevron-down]="!showGallerySection()" [class.fa-chevron-up]="showGallerySection()"></i>
+              </button>
+
+              @if (showGallerySection()) {
+              <div class="advanced-body structured-editor-body">
+                <div class="structured-toolbar">
+                  <span class="structured-hint">Add images by URL or upload from your device.</span>
+                  <button type="button" class="dysi-btn dysi-btn--outline dysi-btn--sm" (click)="addGalleryImage()">
+                    <i class="fa-solid fa-plus"></i>
+                    Add Image
+                  </button>
+                </div>
+
+                @if (editorGallery().length === 0) {
+                <p class="structured-empty">No gallery images added yet. Click "Add Image" to add one.</p>
+                } @else {
+                <div class="structured-items-list">
+                  @for (imgUrl of editorGallery(); track $index; let i = $index) {
+                  <div class="structured-item-card gallery-item-row">
+                    @if (imgUrl) {
+                    <img class="gallery-thumb-preview" [src]="imgUrl" alt="Gallery preview" />
+                    } @else {
+                    <div class="gallery-thumb-placeholder">
+                      <i class="fa-regular fa-image"></i>
+                    </div>
+                    }
+                    <div class="gallery-item-controls">
+                      <label>Image #{{ i + 1 }} URL</label>
+                      <div class="inline-upload-row">
+                        <input [value]="imgUrl" (input)="updateGalleryImage(i, $any($event.target).value)" placeholder="Paste image URL or upload from local..." />
+                        <label class="upload-pill-btn" title="Upload image from local">
+                          <i class="fa-solid" [class.fa-spinner]="galleryUploadIndex() === i" [class.fa-spin]="galleryUploadIndex() === i" [class.fa-upload]="galleryUploadIndex() !== i"></i>
+                          <span>Upload</span>
+                          <input type="file" accept="image/*" hidden (change)="uploadGalleryImage(i, $event)" />
+                        </label>
+                        <button type="button" class="row-icon-btn row-icon-btn--delete" title="Remove image" (click)="removeGalleryImage(i)">
+                          <i class="fa-solid fa-trash-can"></i>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                  }
+                </div>
+                }
               </div>
               }
             </div>

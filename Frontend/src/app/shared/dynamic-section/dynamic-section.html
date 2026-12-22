@@ -72,6 +72,33 @@
       }
     </div>
 
+    <ng-template #standardCard let-card>
+      <article class="card content-card">
+        @if (card.imageUrl) {
+        <img class="content-card__img" [src]="card.imageUrl" [alt]="card.title" loading="lazy" />
+        }
+        @if (card.icon) {
+        <span class="icon-badge"><i [class]="card.icon"></i></span>
+        }
+        @if (card.subtitle) {
+        <span class="content-card__subtitle">{{ card.subtitle }}</span>
+        }
+        <h3>{{ card.title }}</h3>
+        <p>{{ card.description }}</p>
+        @if (card.link) {
+          @if (card.link.startsWith('/')) {
+          <a class="content-card__link" [routerLink]="card.link">
+            Learn more <i class="fa-solid fa-arrow-right"></i>
+          </a>
+          } @else {
+          <a class="content-card__link" [href]="card.link" target="_blank" rel="noopener noreferrer">
+            Learn more <i class="fa-solid fa-arrow-up-right-from-square"></i>
+          </a>
+          }
+        }
+      </article>
+    </ng-template>
+
     @switch (section.layoutType) {
     @case ('hero') {
     <div class="metric-grid">
@@ -85,54 +112,138 @@
     </div>
     }
     @case ('services') {
-    <div class="content-grid content-grid--three">
-      @for (card of section.cards; track card.title) {
-      <article class="card content-card">
-        <span class="icon-badge"><i [class]="card.icon"></i></span>
-        <h3>{{ card.title }}</h3>
-        <p>{{ card.description }}</p>
-      </article>
+      @if (section.cards.length > 3) {
+      <p-carousel
+        class="cards-carousel"
+        [value]="section.cards"
+        [numVisible]="3"
+        [numScroll]="1"
+        [circular]="true"
+        [showNavigators]="true"
+        [showIndicators]="true"
+        [responsiveOptions]="cardsResponsiveOptions"
+      >
+        <ng-template #item let-card>
+          <div class="cards-carousel__item">
+            <ng-container *ngTemplateOutlet="standardCard; context: { $implicit: card }"></ng-container>
+          </div>
+        </ng-template>
+      </p-carousel>
+      } @else {
+      <div class="content-grid content-grid--three">
+        @for (card of section.cards; track $index) {
+          <ng-container *ngTemplateOutlet="standardCard; context: { $implicit: card }"></ng-container>
+        }
+      </div>
       }
-    </div>
     }
     @case ('team') {
-    <div class="content-grid content-grid--team">
-      @for (card of section.cards; track card.title) {
-      <article class="card team-card">
-        @if (card.imageUrl) {
-        <img [src]="card.imageUrl" [alt]="card.title" loading="lazy" />
-        }
-        <div>
-          <h3>{{ card.title }}</h3>
-          <p>{{ card.description }}</p>
-          <a href="#" aria-label="Social profile"><i [class]="card.icon"></i></a>
-        </div>
-      </article>
-      }
-    </div>
-    }
-    @case ('testimonials') {
-    <div class="content-grid content-grid--three carousel">
-      @for (card of section.cards; track card.title) {
-      <article class="card testimonial-card">
-        <div class="stars">
-          @for (_ of ratingArray(card.rating); track $index) {
-          <i class="fa-solid fa-star"></i>
-          }
-        </div>
-        <p>{{ card.description }}</p>
-        <div class="customer">
+      @if (section.cards.length > 3) {
+      <p-carousel
+        class="cards-carousel"
+        [value]="section.cards"
+        [numVisible]="3"
+        [numScroll]="1"
+        [circular]="true"
+        [showNavigators]="true"
+        [showIndicators]="true"
+        [responsiveOptions]="cardsResponsiveOptions"
+      >
+        <ng-template #item let-card>
+          <div class="cards-carousel__item">
+            <article class="card team-card">
+              @if (card.imageUrl) {
+              <img [src]="card.imageUrl" [alt]="card.title" loading="lazy" />
+              }
+              <div>
+                <h3>{{ card.title }}</h3>
+                @if (card.subtitle) {
+                <span class="content-card__subtitle">{{ card.subtitle }}</span>
+                }
+                <p>{{ card.description }}</p>
+                <a [href]="card.link || '#'" aria-label="Social profile"><i [class]="card.icon"></i></a>
+              </div>
+            </article>
+          </div>
+        </ng-template>
+      </p-carousel>
+      } @else {
+      <div class="content-grid content-grid--team">
+        @for (card of section.cards; track $index) {
+        <article class="card team-card">
           @if (card.imageUrl) {
           <img [src]="card.imageUrl" [alt]="card.title" loading="lazy" />
           }
           <div>
-            <strong>{{ card.title }}</strong>
-            <span>{{ card.meta }}</span>
+            <h3>{{ card.title }}</h3>
+            @if (card.subtitle) {
+            <span class="content-card__subtitle">{{ card.subtitle }}</span>
+            }
+            <p>{{ card.description }}</p>
+            <a [href]="card.link || '#'" aria-label="Social profile"><i [class]="card.icon"></i></a>
           </div>
-        </div>
-      </article>
+        </article>
+        }
+      </div>
       }
-    </div>
+    }
+    @case ('testimonials') {
+      @if (section.cards.length > 3) {
+      <p-carousel
+        class="cards-carousel"
+        [value]="section.cards"
+        [numVisible]="3"
+        [numScroll]="1"
+        [circular]="true"
+        [showNavigators]="true"
+        [showIndicators]="true"
+        [responsiveOptions]="cardsResponsiveOptions"
+      >
+        <ng-template #item let-card>
+          <div class="cards-carousel__item">
+            <article class="card testimonial-card">
+              <div class="stars">
+                @for (_ of ratingArray(card.rating); track $index) {
+                <i class="fa-solid fa-star"></i>
+                }
+              </div>
+              <p>{{ card.description }}</p>
+              <div class="customer">
+                @if (card.imageUrl) {
+                <img [src]="card.imageUrl" [alt]="card.title" loading="lazy" />
+                }
+                <div>
+                  <strong>{{ card.title }}</strong>
+                  <span>{{ card.subtitle || card.meta }}</span>
+                </div>
+              </div>
+            </article>
+          </div>
+        </ng-template>
+      </p-carousel>
+      } @else {
+      <div class="content-grid content-grid--three carousel">
+        @for (card of section.cards; track $index) {
+        <article class="card testimonial-card">
+          <div class="stars">
+            @for (_ of ratingArray(card.rating); track $index) {
+            <i class="fa-solid fa-star"></i>
+            }
+          </div>
+          <p>{{ card.description }}</p>
+          <div class="customer">
+            @if (card.imageUrl) {
+            <img [src]="card.imageUrl" [alt]="card.title" loading="lazy" />
+            }
+            <div>
+              <strong>{{ card.title }}</strong>
+              <span>{{ card.subtitle || card.meta }}</span>
+            </div>
+          </div>
+        </article>
+        }
+      </div>
+      }
     }
     @case ('contact') {
     <div class="contact-layout">
@@ -195,15 +306,30 @@
     </div>
     }
     @default {
-    <div class="content-grid content-grid--three">
-      @for (card of section.cards; track card.title) {
-      <article class="card content-card">
-        <span class="icon-badge"><i [class]="card.icon"></i></span>
-        <h3>{{ card.title }}</h3>
-        <p>{{ card.description }}</p>
-      </article>
+      @if (section.cards.length > 3) {
+      <p-carousel
+        class="cards-carousel"
+        [value]="section.cards"
+        [numVisible]="3"
+        [numScroll]="1"
+        [circular]="true"
+        [showNavigators]="true"
+        [showIndicators]="true"
+        [responsiveOptions]="cardsResponsiveOptions"
+      >
+        <ng-template #item let-card>
+          <div class="cards-carousel__item">
+            <ng-container *ngTemplateOutlet="standardCard; context: { $implicit: card }"></ng-container>
+          </div>
+        </ng-template>
+      </p-carousel>
+      } @else {
+      <div class="content-grid content-grid--three">
+        @for (card of section.cards; track $index) {
+          <ng-container *ngTemplateOutlet="standardCard; context: { $implicit: card }"></ng-container>
+        }
+      </div>
       }
-    </div>
     }
     }
   </div>

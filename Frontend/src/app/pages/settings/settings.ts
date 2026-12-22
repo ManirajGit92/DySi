@@ -222,6 +222,14 @@ export class Settings {
   readonly selectedImageFileName = signal('');
   readonly selectedLogoFileName = signal('');
   readonly showAdvancedFields = signal(false);
+  readonly showCardsSection = signal(false);
+  readonly showFaqsSection = signal(false);
+  readonly showGallerySection = signal(false);
+  readonly editorCards = signal<ContentCard[]>([]);
+  readonly editorFaqs = signal<FaqItem[]>([]);
+  readonly editorGallery = signal<string[]>([]);
+  readonly cardUploadIndex = signal<number | null>(null);
+  readonly galleryUploadIndex = signal<number | null>(null);
   readonly draggedSectionKey = signal<string | null>(null);
   readonly dragOverSectionKey = signal<string | null>(null);
 
@@ -427,6 +435,9 @@ export class Settings {
       faqsJson: JSON.stringify(section.faqs ?? [], null, 2),
       galleryJson: JSON.stringify(section.gallery ?? [], null, 2),
     });
+    this.editorCards.set((section.cards ?? []).map((c) => ({ ...c })));
+    this.editorFaqs.set((section.faqs ?? []).map((f) => ({ ...f })));
+    this.editorGallery.set([...(section.gallery ?? [])]);
     this.editorSlides.set(section.slides || []);
     this.previewSection.set(section);
     this.activeTab.set('sections');
@@ -470,6 +481,9 @@ export class Settings {
       faqsJson: JSON.stringify(defaults.faqs, null, 2),
       galleryJson: JSON.stringify(defaults.gallery, null, 2),
     });
+    this.editorCards.set(defaults.cards.map((c) => ({ ...c })));
+    this.editorFaqs.set(defaults.faqs.map((f) => ({ ...f })));
+    this.editorGallery.set([...defaults.gallery]);
     this.editorSlides.set(defaults.slides || []);
 
     const newSection = this.buildSectionFromForm(true);
@@ -504,6 +518,9 @@ export class Settings {
       faqsJson: JSON.stringify(defaults.faqs, null, 2),
       galleryJson: JSON.stringify(defaults.gallery, null, 2),
     });
+    this.editorCards.set(defaults.cards.map((c) => ({ ...c })));
+    this.editorFaqs.set(defaults.faqs.map((f) => ({ ...f })));
+    this.editorGallery.set([...defaults.gallery]);
     this.editorSlides.set(defaults.slides || []);
     this.previewSection.set(this.buildSectionFromForm(false));
     this.status.set(`Loaded default content for "${layout}" layout.`);
@@ -1000,6 +1017,121 @@ export class Settings {
     this.previewSection.set(this.buildSectionFromForm(false));
   }
 
+  private syncCardsToForm(cards: ContentCard[]): void {
+    this.editorCards.set(cards);
+    this.sectionForm.patchValue({ cardsJson: JSON.stringify(cards, null, 2) }, { emitEvent: false });
+    this.previewSection.set(this.buildSectionFromForm(false));
+  }
+
+  addCard(): void {
+    const cards = [
+      ...this.editorCards(),
+      {
+        icon: 'fa-solid fa-star',
+        title: '',
+        subtitle: '',
+        description: '',
+        imageUrl: '',
+        link: '',
+      },
+    ];
+    this.syncCardsToForm(cards);
+  }
+
+  updateCard(index: number, field: keyof ContentCard, value: string): void {
+    const cards = this.editorCards().map((card, i) =>
+      i === index ? { ...card, [field]: value } : card,
+    );
+    this.syncCardsToForm(cards);
+  }
+
+  removeCard(index: number): void {
+    const cards = this.editorCards().filter((_, i) => i !== index);
+    this.syncCardsToForm(cards);
+  }
+
+  async uploadCardImage(index: number, event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) return;
+    this.cardUploadIndex.set(index);
+    this.uploadStatus.set('Uploading card image...');
+    try {
+      const url = await this.websiteData.uploadImage(file);
+      this.updateCard(index, 'imageUrl', url);
+      this.uploadStatus.set('Card image uploaded.');
+    } catch (error) {
+      this.uploadStatus.set('Card image upload failed.');
+      console.error(error);
+    } finally {
+      this.cardUploadIndex.set(null);
+      input.value = '';
+    }
+  }
+
+  private syncFaqsToForm(faqs: FaqItem[]): void {
+    this.editorFaqs.set(faqs);
+    this.sectionForm.patchValue({ faqsJson: JSON.stringify(faqs, null, 2) }, { emitEvent: false });
+    this.previewSection.set(this.buildSectionFromForm(false));
+  }
+
+  addFaq(): void {
+    const faqs = [...this.editorFaqs(), { question: '', answer: '' }];
+    this.syncFaqsToForm(faqs);
+  }
+
+  updateFaq(index: number, field: keyof FaqItem, value: string): void {
+    const faqs = this.editorFaqs().map((faq, i) =>
+      i === index ? { ...faq, [field]: value } : faq,
+    );
+    this.syncFaqsToForm(faqs);
+  }
+
+  removeFaq(index: number): void {
+    const faqs = this.editorFaqs().filter((_, i) => i !== index);
+    this.syncFaqsToForm(faqs);
+  }
+
+  private syncGalleryToForm(gallery: string[]): void {
+    this.editorGallery.set(gallery);
+    this.sectionForm.patchValue({ galleryJson: JSON.stringify(gallery, null, 2) }, { emitEvent: false });
+    this.previewSection.set(this.buildSectionFromForm(false));
+  }
+
+  addGalleryImage(): void {
+    const gallery = [...this.editorGallery(), ''];
+    this.syncGalleryToForm(gallery);
+  }
+
+  updateGalleryImage(index: number, value: string): void {
+    const gallery = this.editorGallery().map((url, i) => (i === index ? value : url));
+    this.syncGalleryToForm(gallery);
+  }
+
+  removeGalleryImage(index: number): void {
+    const gallery = this.editorGallery().filter((_, i) => i !== index);
+    this.syncGalleryToForm(gallery);
+  }
+
+  async uploadGalleryImage(index: number, event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) return;
+    this.galleryUploadIndex.set(index);
+    this.uploadStatus.set('Uploading gallery image...');
+    try {
+      const url = await this.websiteData.uploadImage(file);
+      this.updateGalleryImage(index, url);
+      this.uploadStatus.set('Gallery image uploaded.');
+    } catch (error) {
+      this.uploadStatus.set('Gallery image upload failed.');
+      console.error(error);
+    } finally {
+      this.galleryUploadIndex.set(null);
+      input.value = '';
+    }
+  }
+
   moveSlide(index: number, direction: 'up' | 'down'): void {
     const slides = [...this.editorSlides()];
     if (direction === 'up' && index > 0) {
@@ -1346,9 +1478,9 @@ export class Settings {
 
   private buildSectionFromForm(showErrors: boolean): WebsiteSection | null {
     const value = this.sectionForm.getRawValue();
-    const cards = this.parseJson<ContentCard[]>(value.cardsJson, []);
-    const faqs = this.parseJson<FaqItem[]>(value.faqsJson, []);
-    const gallery = this.parseJson<string[]>(value.galleryJson, []);
+    const cards = this.editorCards();
+    const faqs = this.editorFaqs();
+    const gallery = this.editorGallery().filter((url) => !!url && url.trim().length > 0);
 
     if (showErrors && (!Array.isArray(cards) || !Array.isArray(faqs) || !Array.isArray(gallery))) {
       this.status.set('Cards, FAQ, and Gallery fields must contain valid JSON arrays.');
