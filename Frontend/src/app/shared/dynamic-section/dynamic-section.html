@@ -1,6 +1,8 @@
 <section class="dynamic-section section"
   [class.section--soft]="section.order % 2 === 0 && section.layoutType !== 'hero'"
-  [class.dynamic-section--dark]="section.isDarkSection" [class.dynamic-section--hero]="section.layoutType === 'hero'"
+  [class.dynamic-section--dark]="section.isDarkSection"
+  [class.dynamic-section--hero]="section.layoutType === 'hero'"
+  [class.dynamic-section--hero-carousel]="section.layoutType === 'hero' && (section.slides?.length || 0) > 0"
   [class.has-background-image]="isImageValid() && section.imageUrl" [id]="section.sectionId"
   [ngStyle]="sectionStyles(section)">
   @if (section.layoutType === 'hero' && section.slides && section.slides.length > 0) {

@@ -14,6 +14,12 @@
   color: #fff;
 }
 
+.dynamic-section--hero-carousel {
+  display: block;
+  padding: 0 !important;
+  min-height: 100vh;
+}
+
 .dynamic-section--dark {
   color: #fff;
 }
@@ -52,24 +58,44 @@
   position: relative;
   width: 100%;
   min-height: 100vh;
-  margin-top: -8rem; /* Offset padding of hero */
   display: flex;
   flex-direction: column;
 }
 
 .hero-carousel {
+  display: block;
   width: 100%;
   height: 100%;
   flex: 1;
 
   ::ng-deep {
-    .p-carousel-content {
-      height: 100vh;
+    .p-carousel,
+    .p-carousel-content-container,
+    .p-carousel-content,
+    .p-carousel-viewport,
+    .p-carousel-container,
+    .p-carousel-items-content {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      min-height: 100vh;
+      margin: 0 !important;
+      padding: 0 !important;
+      gap: 0 !important;
+    }
+    .p-carousel-item-list,
+    .p-carousel-items-container {
+      width: 100%;
+      height: 100%;
+      min-height: 100vh;
     }
     .p-carousel-item {
+      width: 100%;
+      flex: 0 0 100%;
       display: flex;
       flex-direction: column;
     }
+    .p-carousel-indicator-list,
     .p-carousel-indicators {
       position: absolute;
       bottom: 2rem;
@@ -100,20 +126,13 @@
         border-radius: 6px;
       }
     }
-    .p-carousel-container {
-      position: relative;
-      width: 100%;
-      height: 100%;
-    }
-    .p-carousel-items-content {
-      width: 100%;
-      height: 100%;
-    }
+    .p-carousel-prev-button,
+    .p-carousel-next-button,
     .p-carousel-prev,
     .p-carousel-next {
-      position: absolute;
-      top: 50%;
-      transform: translateY(-50%);
+      position: absolute !important;
+      top: 50% !important;
+      transform: translateY(-50%) !important;
       z-index: 10;
       background: rgba(255, 255, 255, 0.2) !important;
       backdrop-filter: blur(12px);
@@ -133,44 +152,42 @@
 
       .p-carousel-prev-icon,
       .p-carousel-next-icon,
+      svg,
       span,
       i {
         color: #ffffff !important;
         font-size: 1.25rem !important;
         font-weight: 900 !important;
       }
-      
+
       &:hover:not(.p-disabled) {
         background: var(--primary, #2563eb) !important;
         border-color: transparent !important;
         transform: translateY(-50%) scale(1.08) !important;
         box-shadow: 0 6px 20px rgba(37, 99, 235, 0.45);
-
-        .p-carousel-prev-icon,
-        .p-carousel-next-icon,
-        span,
-        i {
-          color: #ffffff !important;
-        }
       }
-      
+
       &:active:not(.p-disabled) {
         transform: translateY(-50%) scale(0.95) !important;
       }
-      
+
       &.p-disabled {
         opacity: 0 !important;
         pointer-events: none;
       }
     }
+    .p-carousel-prev-button,
     .p-carousel-prev {
-      left: 2rem;
+      left: 1.5rem;
     }
+    .p-carousel-next-button,
     .p-carousel-next {
-      right: 2rem;
+      right: 1.5rem;
     }
 
     @media (max-width: 768px) {
+      .p-carousel-prev-button,
+      .p-carousel-next-button,
       .p-carousel-prev,
       .p-carousel-next {
         width: 40px;
@@ -178,9 +195,11 @@
         backdrop-filter: blur(4px);
         -webkit-backdrop-filter: blur(4px);
       }
+      .p-carousel-prev-button,
       .p-carousel-prev {
         left: 0.75rem;
       }
+      .p-carousel-next-button,
       .p-carousel-next {
         right: 0.75rem;
       }
