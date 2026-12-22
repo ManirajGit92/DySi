@@ -1769,3 +1769,128 @@ textarea {
     background: #b91c1c;
   }
 }
+
+
+/* Theme Font Family Searchable Combobox & Live Preview */
+.theme-live-font-banner {
+  margin-bottom: 1.15rem;
+  padding: 1rem 1.2rem;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #f8faff, #f5f3ff);
+  border: 1px solid rgba(124, 58, 237, 0.2);
+
+  h3 {
+    margin: 0.45rem 0 0.25rem;
+    font-size: 1.25rem;
+    font-weight: 800;
+    color: #102a56;
+  }
+
+  p {
+    margin: 0;
+    font-size: 0.88rem;
+    color: #475569;
+  }
+}
+
+.live-font-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.2rem 0.65rem;
+  border-radius: 999px;
+  background: #ede9fe;
+  color: #6d28d9;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.font-combobox-wrap {
+  position: relative;
+}
+
+.font-combobox-input-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+
+  input {
+    width: 100%;
+    padding-right: 2.4rem;
+  }
+}
+
+.font-combobox-toggle {
+  position: absolute;
+  right: 0.45rem;
+  width: 28px;
+  height: 28px;
+  border: none;
+  background: transparent;
+  color: #64748b;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  border-radius: 6px;
+
+  &:hover {
+    background: #f1f5f9;
+    color: #1e1b4b;
+  }
+}
+
+.font-combobox-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 50;
+  max-height: 260px;
+  overflow-y: auto;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 12px;
+  box-shadow: 0 14px 32px rgba(15, 23, 42, 0.16);
+  padding: 0.35rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.font-combobox-option {
+  width: 100%;
+  border: none;
+  background: transparent;
+  padding: 0.5rem 0.75rem;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  cursor: pointer;
+  text-align: left;
+  color: #0f172a;
+  font-size: 0.92rem;
+
+  small {
+    font-family: Inter, sans-serif;
+    font-size: 0.72rem;
+    color: #64748b;
+  }
+
+  &:hover {
+    background: #f5f3ff;
+    color: #6d28d9;
+  }
+
+  &.is-active {
+    background: #ede9fe;
+    color: #6d28d9;
+    font-weight: 700;
+  }
+
+  &--custom {
+    background: #eff6ff;
+    color: #1d4ed8;
+  }
+}

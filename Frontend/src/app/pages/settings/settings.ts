@@ -1,5 +1,5 @@
 import { AsyncPipe, CommonModule } from '@angular/common';
-import { Component, Input, computed, inject, signal } from '@angular/core';
+import { Component, HostListener, Input, computed, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
@@ -25,6 +25,7 @@ import {
   defaultThemeSettings,
 } from '../../core/services/website-data.service';
 import { AgentConfigService } from '../../core/services/agent-config.service';
+import { ThemeService } from '../../core/services/theme.service';
 import {
   WEBSITE_TEMPLATES,
   WebsiteTemplateDefinition,
@@ -45,6 +46,7 @@ export class Settings {
   private readonly fb = inject(FormBuilder);
   private readonly websiteData = inject(WebsiteDataService);
   private readonly agentConfigService = inject(AgentConfigService);
+  private readonly themeService = inject(ThemeService);
   private readonly router = inject(Router);
 
   readonly user$ = this.websiteData.user$;
@@ -57,6 +59,115 @@ export class Settings {
   readonly activeTab = signal<
     'menus' | 'sections' | 'theme' | 'footer' | 'header' | 'templates' | 'history' | 'agent-config'
   >('sections');
+
+  readonly famousFonts: Array<{ name: string; category: string }> = [
+    { name: 'Inter', category: 'Sans-Serif' },
+    { name: 'Poppins', category: 'Sans-Serif' },
+    { name: 'Roboto', category: 'Sans-Serif' },
+    { name: 'Open Sans', category: 'Sans-Serif' },
+    { name: 'Montserrat', category: 'Sans-Serif' },
+    { name: 'Lato', category: 'Sans-Serif' },
+    { name: 'Nunito', category: 'Sans-Serif' },
+    { name: 'Plus Jakarta Sans', category: 'Sans-Serif' },
+    { name: 'DM Sans', category: 'Sans-Serif' },
+    { name: 'Outfit', category: 'Sans-Serif' },
+    { name: 'Work Sans', category: 'Sans-Serif' },
+    { name: 'Raleway', category: 'Sans-Serif' },
+    { name: 'Rubik', category: 'Sans-Serif' },
+    { name: 'Manrope', category: 'Sans-Serif' },
+    { name: 'Urbanist', category: 'Sans-Serif' },
+    { name: 'Quicksand', category: 'Sans-Serif' },
+    { name: 'Mulish', category: 'Sans-Serif' },
+    { name: 'Ubuntu', category: 'Sans-Serif' },
+    { name: 'Source Sans 3', category: 'Sans-Serif' },
+    { name: 'PT Sans', category: 'Sans-Serif' },
+    { name: 'Karla', category: 'Sans-Serif' },
+    { name: 'Barlow', category: 'Sans-Serif' },
+    { name: 'Jost', category: 'Sans-Serif' },
+    { name: 'Figtree', category: 'Sans-Serif' },
+    { name: 'Space Grotesk', category: 'Sans-Serif' },
+    { name: 'Playfair Display', category: 'Serif' },
+    { name: 'Merriweather', category: 'Serif' },
+    { name: 'Lora', category: 'Serif' },
+    { name: 'PT Serif', category: 'Serif' },
+    { name: 'Crimson Text', category: 'Serif' },
+    { name: 'EB Garamond', category: 'Serif' },
+    { name: 'Libre Baskerville', category: 'Serif' },
+    { name: 'Cormorant Garamond', category: 'Serif' },
+    { name: 'DM Serif Display', category: 'Serif' },
+    { name: 'Bitter', category: 'Serif' },
+    { name: 'Georgia', category: 'System Serif' },
+    { name: 'Times New Roman', category: 'System Serif' },
+    { name: 'Oswald', category: 'Display' },
+    { name: 'Bebas Neue', category: 'Display' },
+    { name: 'Anton', category: 'Display' },
+    { name: 'Righteous', category: 'Display' },
+    { name: 'Cinzel', category: 'Display' },
+    { name: 'Pacifico', category: 'Handwriting' },
+    { name: 'Dancing Script', category: 'Handwriting' },
+    { name: 'Caveat', category: 'Handwriting' },
+    { name: 'Lobster', category: 'Handwriting' },
+    { name: 'JetBrains Mono', category: 'Monospace' },
+    { name: 'Fira Code', category: 'Monospace' },
+    { name: 'Source Code Pro', category: 'Monospace' },
+    { name: 'IBM Plex Mono', category: 'Monospace' },
+    { name: 'Space Mono', category: 'Monospace' },
+    { name: 'Arial', category: 'System Sans' },
+    { name: 'Verdana', category: 'System Sans' },
+    { name: 'Courier New', category: 'System Mono' },
+  ];
+
+  readonly isThemeFontDropdownOpen = signal(false);
+  readonly themeFontFilter = signal('');
+  readonly livePreviewFont = signal(defaultThemeSettings.fontFamily);
+
+  readonly filteredFamousFonts = computed(() => {
+    const q = this.themeFontFilter().trim().toLowerCase();
+    if (!q) return this.famousFonts;
+    return this.famousFonts.filter(
+      (f) => f.name.toLowerCase().includes(q) || f.category.toLowerCase().includes(q),
+    );
+  });
+
+  @HostListener('document:click')
+  onDocumentClickCloseFontDropdown(): void {
+    this.isThemeFontDropdownOpen.set(false);
+  }
+
+  openThemeFontDropdown(event: Event): void {
+    event.stopPropagation();
+    this.themeFontFilter.set('');
+    this.isThemeFontDropdownOpen.set(true);
+    for (const f of this.famousFonts.slice(0, 20)) {
+      this.themeService.loadGoogleFont(f.name);
+    }
+  }
+
+  onThemeFontInput(event: Event): void {
+    const value = (event.target as HTMLInputElement).value;
+    this.themeFontFilter.set(value);
+    this.isThemeFontDropdownOpen.set(true);
+    this.applyLiveFontPreview(value);
+  }
+
+  selectThemeFont(fontName: string, event?: Event): void {
+    event?.stopPropagation();
+    this.themeForm.controls.fontFamily.setValue(fontName);
+    this.themeFontFilter.set('');
+    this.isThemeFontDropdownOpen.set(false);
+    this.applyLiveFontPreview(fontName);
+  }
+
+  private applyLiveFontPreview(fontName: string): void {
+    const clean = (fontName || '').trim() || defaultThemeSettings.fontFamily;
+    this.livePreviewFont.set(clean);
+    this.themeService.loadGoogleFont(clean);
+    this.themeService.applySettings({
+      ...this.themeService.settings(),
+      ...this.themeForm.getRawValue(),
+      fontFamily: clean,
+    });
+  }
 
   // Templates & Content History state
   readonly templates = WEBSITE_TEMPLATES;
@@ -210,9 +321,11 @@ export class Settings {
     this.sectionForm.valueChanges.subscribe(() =>
       this.previewSection.set(this.buildSectionFromForm(false)),
     );
-    this.themeSettings$.subscribe((settings) =>
-      this.themeForm.patchValue(settings, { emitEvent: false }),
-    );
+    this.themeSettings$.subscribe((settings) => {
+      this.themeForm.patchValue(settings, { emitEvent: false });
+      this.livePreviewFont.set(settings.fontFamily || defaultThemeSettings.fontFamily);
+      this.themeService.loadGoogleFont(settings.fontFamily);
+    });
     this.footerSettings$.subscribe((settings) => {
       this.footerForm.patchValue(
         {

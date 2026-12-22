@@ -677,7 +677,7 @@
 
       <!-- THEME TAB -->
       @if (activeTab() === 'theme') {
-      <form class="dysi-card editor-card" [formGroup]="themeForm" (ngSubmit)="saveTheme()">
+      <form class="dysi-card editor-card" [formGroup]="themeForm" (ngSubmit)="saveTheme()" [style.font-family]="livePreviewFont()">
         <div class="card-header">
           <div class="card-header-title">
             <span class="card-icon"><i class="fa-solid fa-palette"></i></span>
@@ -687,6 +687,14 @@
             <i class="fa-regular fa-floppy-disk"></i>
             <span>Save Theme</span>
           </button>
+        </div>
+
+        <div class="theme-live-font-banner" [style.font-family]="livePreviewFont()">
+          <div class="theme-live-font-meta">
+            <span class="live-font-pill"><i class="fa-solid fa-font"></i> Live Font Preview: {{ livePreviewFont() }}</span>
+            <h3>Your Vision. Our Development. Your Website.</h3>
+            <p>The quick brown fox jumps over the lazy dog — 0123456789. Changes here update live as you select or type a font.</p>
+          </div>
         </div>
         <div class="form-grid-2">
           <div class="field-group">
@@ -720,7 +728,53 @@
               <i class="fa-solid fa-chevron-down select-chevron"></i>
             </div>
           </div>
-          <div class="field-group"><label>Font Family</label><input formControlName="fontFamily" /></div>
+          <div class="field-group font-combobox-wrap" (click)="$event.stopPropagation()">
+            <label>Font Family <small style="font-weight: 500; color: #64748b;">(Select or type any font)</small></label>
+            <div class="font-combobox-input-row">
+              <input
+                type="text"
+                formControlName="fontFamily"
+                placeholder="Search or type any font name (e.g. Poppins, Lora)..."
+                autocomplete="off"
+                (focus)="openThemeFontDropdown($event)"
+                (input)="onThemeFontInput($event)"
+              />
+              <button
+                type="button"
+                class="font-combobox-toggle"
+                aria-label="Toggle font dropdown"
+                (click)="isThemeFontDropdownOpen() ? isThemeFontDropdownOpen.set(false) : openThemeFontDropdown($event)"
+              >
+                <i class="fa-solid fa-chevron-down"></i>
+              </button>
+            </div>
+            @if (isThemeFontDropdownOpen()) {
+              <div class="font-combobox-menu" role="listbox">
+                @if (themeFontFilter().trim() && filteredFamousFonts().length === 0) {
+                  <button
+                    type="button"
+                    class="font-combobox-option font-combobox-option--custom"
+                    (click)="selectThemeFont(themeFontFilter().trim(), $event)"
+                  >
+                    <span>Use custom font: <strong>"{{ themeFontFilter().trim() }}"</strong></span>
+                    <small>Google / System Font</small>
+                  </button>
+                }
+                @for (font of filteredFamousFonts(); track font.name) {
+                  <button
+                    type="button"
+                    class="font-combobox-option"
+                    [class.is-active]="themeForm.controls.fontFamily.value.toLowerCase() === font.name.toLowerCase()"
+                    [style.font-family]="font.name"
+                    (click)="selectThemeFont(font.name, $event)"
+                  >
+                    <span>{{ font.name }}</span>
+                    <small>{{ font.category }}</small>
+                  </button>
+                }
+              </div>
+            }
+          </div>
           <div class="field-group"><label>Font Size</label><input formControlName="fontSize" /></div>
           <div class="field-group"><label>Font Weight</label><input formControlName="fontWeight" /></div>
           <div class="field-group"><label>Letter Spacing</label><input formControlName="letterSpacing" /></div>
