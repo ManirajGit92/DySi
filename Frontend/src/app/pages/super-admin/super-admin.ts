@@ -79,7 +79,8 @@ export class SuperAdminComponent implements OnInit {
     { id: 'users', label: 'Users', icon: 'fa-users' },
     { id: 'analytics', label: 'Analytics', icon: 'fa-chart-line' },
     { id: 'bookings', label: 'Bookings', icon: 'fa-calendar-check' },
-    { id: 'booking-settings', label: 'Booking Settings', icon: 'fa-sliders' }
+    { id: 'booking-settings', label: 'Booking Settings', icon: 'fa-sliders' },
+    { id: 'feedback-questions', label: 'Feedback Questions', icon: 'fa-comment-dots' }
   ];
   readonly filterRole = signal<'all' | 'admin' | 'super_admin' | 'restricted' | 'allowed'>('all');
   readonly logActionFilter = signal<string>('all');

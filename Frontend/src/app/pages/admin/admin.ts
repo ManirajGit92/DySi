@@ -81,7 +81,8 @@ export class AdminComponent implements OnInit, OnDestroy {
       users: true,
       analytics: true,
       bookings: true,
-      'booking-settings': true
+      'booking-settings': true,
+      'feedback-questions': true
     } as Record<string, boolean>
   });
   isDarkTheme: boolean = false;

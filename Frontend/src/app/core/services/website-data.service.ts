@@ -89,6 +89,7 @@ export class WebsiteDataService {
         analytics: true,
         bookings: true,
         'booking-settings': true,
+        'feedback-questions': true,
       };
       if (!user?.email) return {};
       if (user.isSuperAdmin && !user.isRestricted) {
