@@ -215,6 +215,7 @@ export class CustomerAdminComponent implements OnInit, OnDestroy {
   readonly feedbackType = signal<'success' | 'error'>('success');
 
   slugInput = '';
+  private lastLoadedKey: string | null = null;
   private readonly sub = new Subscription();
 
   ngOnInit(): void {
@@ -228,11 +229,18 @@ export class CustomerAdminComponent implements OnInit, OnDestroy {
         this.slug.set(nextSlug);
 
         if (!user) {
+          this.lastLoadedKey = null;
           this.details.set(null);
           this.viewState.set('unauthorized');
           this.isLoading.set(false);
           return;
         }
+
+        const key = `${nextSlug}:${user.id}`;
+        if (this.lastLoadedKey === key && this.viewState() === 'authorized') {
+          return;
+        }
+        this.lastLoadedKey = key;
 
         await this.loadAdmin(nextSlug);
       }),
@@ -253,6 +261,7 @@ export class CustomerAdminComponent implements OnInit, OnDestroy {
   }
 
   async signOut(): Promise<void> {
+    this.lastLoadedKey = null;
     await this.authService.logout();
     this.details.set(null);
     this.viewState.set('unauthorized');

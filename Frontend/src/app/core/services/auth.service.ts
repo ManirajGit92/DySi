@@ -50,6 +50,20 @@ export class AuthService {
     return localStorage.getItem(STORAGE_ACCESS_TOKEN);
   }
 
+  async refreshCurrentUser(): Promise<AuthUser | null> {
+    if (!this.getAccessToken()) return null;
+    try {
+      const rawUser = await firstValueFrom(
+        this.http.get<Omit<AuthUser, 'uid' | 'photoURL' | 'providerData'>>(`${this.authEndpoint}/me`),
+      );
+      const normalized = normalizeAuthUser(rawUser);
+      this.setSessionUser(normalized);
+      return normalized;
+    } catch {
+      return this.currentUser;
+    }
+  }
+
   isTokenExpiringSoon(): boolean {
     const raw = localStorage.getItem(STORAGE_EXPIRES_AT);
     if (!raw) return false;

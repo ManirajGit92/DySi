@@ -66,118 +66,45 @@ export class WebsiteDataService {
 
   readonly isAdmin$: Observable<boolean> = this.authService.isAdmin$;
 
-  // Real-time lists for Super Admin page
-  readonly allUsers$ = collectionData(collection(this.firestore, 'users'), { idField: 'id' }) as Observable<any[]>;
-  readonly allAdmins$ = collectionData(collection(this.firestore, 'admins'), { idField: 'id' }) as Observable<any[]>;
-  readonly allSuperAdmins$ = collectionData(collection(this.firestore, 'super_admin'), { idField: 'id' }) as Observable<any[]>;
-  readonly allRestricted$ = collectionData(collection(this.firestore, 'restricted_users'), { idField: 'id' }) as Observable<any[]>;
-  readonly allAllowed$ = collectionData(collection(this.firestore, 'allowed_users'), { idField: 'id' }) as Observable<any[]>;
-
-  readonly usersWithRoles$: Observable<any[]> = combineLatest([
-    this.allUsers$.pipe(startWith([])),
-    this.allAdmins$.pipe(startWith([])),
-    this.allSuperAdmins$.pipe(startWith([])),
-    this.allRestricted$.pipe(startWith([])),
-    this.allAllowed$.pipe(startWith([])),
-  ]).pipe(
-    map(([users, admins, superAdmins, restricted, allowed]) => {
-      const adminEmails = new Set(admins.map((a) => a.id));
-      const superAdminEmails = new Set(superAdmins.map((sa) => sa.id));
-      const restrictedEmails = new Set(restricted.map((r) => r.id));
-      const allowedEmails = new Set(allowed.map((al) => al.id));
-
-      return users.map((user) => ({
-        ...user,
-        isAdmin: adminEmails.has(user.email) || user.email === 'manirajmca.ac@gmail.com',
-        isSuperAdmin: superAdminEmails.has(user.email) || user.email === 'manirajmca.ac@gmail.com',
-        isRestricted: restrictedEmails.has(user.email),
-        isAllowed: allowedEmails.has(user.email) || !restrictedEmails.has(user.email),
-      }));
-    })
-  );
-
-  readonly accessControlLogs$ = collectionData(
-    query(collection(this.firestore, 'access_control'), orderBy('timestamp', 'desc')),
-    { idField: 'id' }
-  ) as Observable<any[]>;
-
-  readonly allAdminSectionsPermissions$ = collectionData(
-    collection(this.firestore, 'admin_sections_permissions'),
-    { idField: 'id' }
-  ) as Observable<any[]>;
-
-  readonly adminsWithPermissions$: Observable<any[]> = combineLatest([
-    this.usersWithRoles$,
-    this.allAdminSectionsPermissions$.pipe(startWith([]))
-  ]).pipe(
-    map(([users, allPermissions]) => {
-      const permissionsMap = new Map(allPermissions.map((p) => [p.id, p.sections]));
-      return users
-        .filter(u => u.isAdmin)
-        .map(u => {
-          const sections = permissionsMap.get(u.email) || {
-            dashboard: true,
-            products: true,
-            settings: true,
-            users: true,
-            analytics: true,
-            bookings: true,
-            'booking-settings': true
-          };
-          return {
-            ...u,
-            sections
-          };
-        });
-    })
-  );
+  // Legacy observables kept as safe no-op streams (Super Admin & RBAC now use .NET SQL APIs)
+  readonly allUsers$ = of([] as any[]);
+  readonly allAdmins$ = of([] as any[]);
+  readonly allSuperAdmins$ = of([] as any[]);
+  readonly allRestricted$ = of([] as any[]);
+  readonly allAllowed$ = of([] as any[]);
+  readonly usersWithRoles$: Observable<any[]> = of([]);
+  readonly accessControlLogs$ = of([] as any[]);
+  readonly allAdminSectionsPermissions$ = of([] as any[]);
+  readonly adminsWithPermissions$: Observable<any[]> = of([]);
 
   readonly userSectionsPermission$: Observable<Record<string, boolean>> = this.user$.pipe(
-    switchMap(user => {
-      const email = user?.email;
-      if (!email) return of({});
-      return this.isSuperAdmin$.pipe(
-        switchMap(isSuper => {
-          if (isSuper) {
-            return of({
-              dashboard: true,
-              products: true,
-              settings: true,
-              users: true,
-              analytics: true,
-              bookings: true,
-              'booking-settings': true
-            });
-          }
-          const docRef = doc(this.firestore, 'admin_sections_permissions', email);
-          return docData(docRef).pipe(
-            map((data: any) => {
-              if (!data || !data.sections) {
-                return {
-                  dashboard: true,
-                  products: true,
-                  settings: true,
-                  users: true,
-                  analytics: true,
-                  bookings: true,
-                  'booking-settings': true
-                };
-              }
-              return data.sections;
-            }),
-            catchError(() => of({
-              dashboard: true,
-              products: true,
-              settings: true,
-              users: true,
-              analytics: true,
-              bookings: true,
-              'booking-settings': true
-            }))
-          );
-        })
-      );
-    })
+    map((user) => {
+      const defaultPermissions: Record<string, boolean> = {
+        dashboard: true,
+        products: true,
+        settings: true,
+        users: true,
+        analytics: true,
+        bookings: true,
+        'booking-settings': true,
+      };
+      if (!user?.email) return {};
+      if (user.isSuperAdmin && !user.isRestricted) {
+        return defaultPermissions;
+      }
+      if (!user.sectionPermissionsJson) {
+        return defaultPermissions;
+      }
+      try {
+        const parsed = JSON.parse(user.sectionPermissionsJson);
+        if (parsed && typeof parsed === 'object') {
+          return { ...defaultPermissions, ...parsed };
+        }
+      } catch {
+        // fallback to default permissions if JSON is malformed
+      }
+      return defaultPermissions;
+    }),
   );
 
   constructor() {}
@@ -265,19 +192,9 @@ export class WebsiteDataService {
     });
   }
 
-  readonly userSite$: Observable<SiteConfig | null> = this.user$.pipe(
-    switchMap((user) => {
-      if (!user?.uid) return of(null);
-      const sitesRef = collection(this.firestore, 'sites');
-      const q = query(sitesRef, where('ownerUid', '==', user.uid));
-      return collectionData(q, { idField: 'id' }).pipe(
-        map((docs) => (docs.length ? (docs[0] as SiteConfig) : null)),
-        catchError(() => of(null))
-      );
-    })
-  );
+  readonly userSite$: Observable<SiteConfig | null> = of(null);
 
-  readonly allSites$ = collectionData(collection(this.firestore, 'sites'), { idField: 'id' }) as Observable<SiteConfig[]>;
+  readonly allSites$ = of([] as SiteConfig[]);
 
   private activeWebsiteId: number | null = null;
 

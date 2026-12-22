@@ -9,6 +9,7 @@ import { BookingsAdminComponent } from './bookings-admin.component';
 import { BookingSettingsComponent } from './booking-settings.component';
 import { Product } from '../../core/models/product.models';
 import { Router } from '@angular/router';
+import { AuthService } from '../../core/services/auth.service';
 import { WebsiteDataService } from '../../core/services/website-data.service';
 import { firstValueFrom, Subscription } from 'rxjs';
 
@@ -62,9 +63,11 @@ export class AdminComponent implements OnInit, OnDestroy {
   private readonly fb = inject(FormBuilder);
   private readonly firestoreService = inject(FirestoreService);
   private readonly websiteData = inject(WebsiteDataService);
+  private readonly authService = inject(AuthService);
 
   ngOnInit(): void {
     this.websiteData.setActiveWebsiteId(this.tenantWebsiteId);
+    void this.authService.refreshCurrentUser();
   }
 
   activeTab: string = 'settings';
