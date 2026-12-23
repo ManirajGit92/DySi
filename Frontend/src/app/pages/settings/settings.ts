@@ -410,6 +410,40 @@ export class Settings {
     this.activeTab.set('menus');
   }
 
+  async addNewMenu(): Promise<void> {
+    const existing = await firstValueFrom(this.menus$);
+    const maxOrder = existing.reduce((max, m) => Math.max(max, Number(m.order) || 0), 0);
+    const nextOrder = maxOrder + 1;
+
+    const existingKeys = new Set(
+      existing.flatMap((m) => [
+        (m.routeKey || '').toLowerCase(),
+        (m.sectionId || '').toLowerCase(),
+      ]),
+    );
+    let suffix = nextOrder;
+    let routeKey = `menu-${suffix}`;
+    while (existingKeys.has(routeKey)) {
+      suffix++;
+      routeKey = `menu-${suffix}`;
+    }
+
+    const newMenu: MenuItem = {
+      id: '',
+      title: `New Menu ${suffix}`,
+      routeKey,
+      sectionId: routeKey,
+      order: nextOrder,
+      isVisible: true,
+    };
+
+    this.menuForm.patchValue(newMenu);
+    await this.runTask(
+      () => this.websiteData.upsertMenu(newMenu),
+      'New menu added with default details.',
+    );
+  }
+
   async saveMenu(): Promise<void> {
     await this.runTask(
       () => this.websiteData.upsertMenu(this.menuForm.getRawValue()),
@@ -498,10 +532,10 @@ export class Settings {
     }
 
     this.previewSection.set(newSection);
-    await this.runTask(
-      () => this.websiteData.upsertSection(newSection),
-      'New section added with default details.',
-    );
+    await this.runTask(async () => {
+      await this.websiteData.upsertSection(newSection);
+      await this.ensureMenuForSection(newSection);
+    }, 'New section and menu added with default details.');
   }
 
   onLayoutChange(layoutValue: string): void {
@@ -801,7 +835,49 @@ export class Settings {
     if (!section) {
       return;
     }
-    await this.runTask(() => this.websiteData.upsertSection(section), 'Section saved.');
+    const isNewSection = !section.id || !/^\d+$/.test(section.id);
+    await this.runTask(async () => {
+      await this.websiteData.upsertSection(section);
+      if (isNewSection) {
+        await this.ensureMenuForSection(section);
+      }
+    }, isNewSection ? 'Section and menu saved.' : 'Section saved.');
+  }
+
+  private async ensureMenuForSection(section: WebsiteSection): Promise<void> {
+    const sectionKey = (section.sectionId || '').trim();
+    if (!sectionKey) {
+      return;
+    }
+
+    const existingMenus = await firstValueFrom(this.menus$);
+    const normalizedKey = sectionKey.toLowerCase();
+    const alreadyExists = existingMenus.some(
+      (m) =>
+        (m.sectionId || '').trim().toLowerCase() === normalizedKey ||
+        (m.routeKey || '').trim().toLowerCase() === normalizedKey,
+    );
+    if (alreadyExists) {
+      return;
+    }
+
+    const maxOrder = existingMenus.reduce((max, m) => Math.max(max, Number(m.order) || 0), 0);
+    const rawTitle = (section.title || '').trim();
+    const rawSubtitle = (section.subtitle || '').trim();
+    const menuTitle =
+      rawTitle && rawTitle.length <= 35
+        ? rawTitle
+        : rawSubtitle && rawSubtitle.length <= 35
+          ? rawSubtitle
+          : rawTitle || sectionKey;
+
+    await this.websiteData.upsertMenu({
+      title: menuTitle,
+      routeKey: normalizedKey,
+      sectionId: sectionKey,
+      order: maxOrder + 1,
+      isVisible: section.isVisible !== false,
+    });
   }
 
   async deleteSection(section: WebsiteSection): Promise<void> {
