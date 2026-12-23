@@ -1,5 +1,6 @@
 
 using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations.Schema;
 using System.Text.Json.Serialization;
 
 namespace Dysi.Api.Models;
@@ -44,6 +45,15 @@ public class WebsiteProjectRequest
 
     [MaxLength(150)]
     public string? AssignedTo { get; set; }
+
+    [MaxLength(100)]
+    public string? SelectedTemplateId { get; set; }
+
+    [MaxLength(100)]
+    public string? SelectedPlan { get; set; }
+
+    [NotMapped]
+    public string? WebsiteSlug { get; set; }
 
     [MaxLength(128)]
     public string? FirebaseDocId { get; set; }

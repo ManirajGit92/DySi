@@ -1,3 +1,4 @@
+import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import {
   addDoc,
@@ -16,7 +17,8 @@ import {
   updateDoc,
   where,
 } from '@angular/fire/firestore';
-import { catchError, map, Observable, of } from 'rxjs';
+import { BehaviorSubject, catchError, firstValueFrom, map, Observable, of, switchMap } from 'rxjs';
+import { environment } from '../../../environments/environment';
 import { Booking, sampleBookings, BookingSettingsConfig } from '../models/booking.models';
 import { Product } from '../models/product.models';
 
@@ -46,24 +48,62 @@ interface FirestoreOrder {
   providedIn: 'root',
 })
 export class FirestoreService {
-  private firestore = inject(Firestore);
+  private readonly firestore = inject(Firestore);
+  private readonly http = inject(HttpClient);
+  private readonly productsApi = `${environment.apiBaseUrl}/products`;
+  private readonly productsRefresh$ = new BehaviorSubject<number>(0);
 
   getProducts(): Observable<Product[]> {
-    const productsCollection = collection(this.firestore, 'products');
-    return collectionData(productsCollection, { idField: 'id' }) as Observable<Product[]>;
+    return this.productsRefresh$.pipe(
+      switchMap(() =>
+        this.http.get<any[]>(this.productsApi).pipe(
+          map((items) =>
+            (items || []).map((p) => {
+              let tags: string[] = [];
+              if (p.tagsJson) {
+                try {
+                  tags = JSON.parse(p.tagsJson) || [];
+                } catch {
+                  tags = [];
+                }
+              }
+              return {
+                id: String(p.id),
+                name: p.name,
+                description: p.description,
+                category: p.category,
+                price: Number(p.price),
+                stock: Number(p.stock),
+                available: Boolean(p.available),
+                imageUrl: p.imageUrl || '',
+                rating: Number(p.rating ?? 4.6),
+                tags,
+                featured: Boolean(p.featured),
+              } as Product;
+            }),
+          ),
+          catchError(() => of([])),
+        ),
+      ),
+    );
   }
 
   async addProduct(product: Product): Promise<void> {
-    const productsCollection = collection(this.firestore, 'products');
-    await addDoc(productsCollection, {
-      ...product,
-      price: Number(product.price),
-      stock: Number(product.stock),
-      available: Boolean(product.available),
-      rating: Number(product.rating ?? 4.6),
-      featured: Boolean(product.featured),
-      createdAt: serverTimestamp(),
-    });
+    await firstValueFrom(
+      this.http.post(this.productsApi, {
+        name: product.name,
+        description: product.description,
+        category: product.category,
+        price: Number(product.price),
+        stock: Number(product.stock),
+        available: Boolean(product.available),
+        imageUrl: product.imageUrl || null,
+        rating: Number(product.rating ?? 4.6),
+        tagsJson: JSON.stringify(product.tags || []),
+        featured: Boolean(product.featured),
+      }),
+    );
+    this.productsRefresh$.next(this.productsRefresh$.value + 1);
   }
 
   async updateProduct(product: Product): Promise<void> {
@@ -71,29 +111,30 @@ export class FirestoreService {
       return;
     }
 
-    const productRef = doc(this.firestore, 'products', product.id);
-    await updateDoc(productRef, {
-      name: product.name,
-      description: product.description,
-      category: product.category,
-      price: Number(product.price),
-      stock: Number(product.stock),
-      available: Boolean(product.available),
-      imageUrl: product.imageUrl,
-      rating: Number(product.rating ?? 4.6),
-      tags: product.tags || [],
-      featured: Boolean(product.featured),
-    });
+    await firstValueFrom(
+      this.http.put(`${this.productsApi}/${product.id}`, {
+        name: product.name,
+        description: product.description,
+        category: product.category,
+        price: Number(product.price),
+        stock: Number(product.stock),
+        available: Boolean(product.available),
+        imageUrl: product.imageUrl || null,
+        rating: Number(product.rating ?? 4.6),
+        tagsJson: JSON.stringify(product.tags || []),
+        featured: Boolean(product.featured),
+      }),
+    );
+    this.productsRefresh$.next(this.productsRefresh$.value + 1);
   }
 
   async deleteProduct(productId: string): Promise<void> {
-    const productRef = doc(this.firestore, 'products', productId);
-    await deleteDoc(productRef);
+    await firstValueFrom(this.http.delete(`${this.productsApi}/${productId}`));
+    this.productsRefresh$.next(this.productsRefresh$.value + 1);
   }
 
   getOrders(): Observable<FirestoreOrder[]> {
-    const ordersCollection = collection(this.firestore, 'orders');
-    return collectionData(ordersCollection, { idField: 'id' }) as Observable<FirestoreOrder[]>;
+    return of([]);
   }
 
   getBookings(): Observable<Booking[]> {

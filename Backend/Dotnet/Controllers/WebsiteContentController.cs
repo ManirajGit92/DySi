@@ -26,12 +26,23 @@ public class WebsiteContentController : ControllerBase
 
     [HttpGet("menus")]
     [AllowAnonymous]
-    public async Task<IActionResult> GetMenus([FromQuery] string? ownerUid, [FromQuery] bool includeHidden = false, CancellationToken ct = default)
+    public async Task<IActionResult> GetMenus(
+        [FromQuery] string? ownerUid,
+        [FromQuery] int? websiteId,
+        [FromQuery] bool includeHidden = false,
+        CancellationToken ct = default)
     {
         var query = _db.WebsiteMenus.AsNoTracking().AsQueryable();
-        query = string.IsNullOrWhiteSpace(ownerUid)
-            ? query.Where(m => m.OwnerFirebaseUid == null || m.OwnerFirebaseUid == "")
-            : query.Where(m => m.OwnerFirebaseUid == ownerUid);
+        if (websiteId.HasValue)
+        {
+            query = query.Where(m => m.WebsiteId == websiteId.Value);
+        }
+        else
+        {
+            query = string.IsNullOrWhiteSpace(ownerUid)
+                ? query.Where(m => m.WebsiteId == null && (m.OwnerFirebaseUid == null || m.OwnerFirebaseUid == ""))
+                : query.Where(m => m.WebsiteId == null && m.OwnerFirebaseUid == ownerUid);
+        }
 
         if (!includeHidden)
             query = query.Where(m => m.IsVisible);
@@ -41,17 +52,27 @@ public class WebsiteContentController : ControllerBase
     }
 
     [HttpPost("menus")]
-    [Authorize(Policy = "Admin")]
-    public async Task<IActionResult> CreateMenu([FromBody] UpsertWebsiteMenuDto dto, [FromQuery] bool globalScope = false, CancellationToken ct = default)
+    [Authorize(Policy = "NotRestricted")]
+    public async Task<IActionResult> CreateMenu(
+        [FromBody] UpsertWebsiteMenuDto dto,
+        [FromQuery] bool globalScope = false,
+        [FromQuery] int? websiteId = null,
+        CancellationToken ct = default)
     {
-        var isGlobal = globalScope && _currentUser.IsSuperAdmin;
+        var effectiveWebsiteId = websiteId ?? dto.WebsiteId;
+        if (!await CanAccessCmsScopeAsync(effectiveWebsiteId, ct))
+            return Forbid();
+
+        var isGlobal = !effectiveWebsiteId.HasValue && globalScope && _currentUser.IsSuperAdmin;
         var scopeUid = isGlobal ? null : (_currentUser.FirebaseUid ?? _currentUser.UserId?.ToString());
         var ownerUserId = isGlobal ? null : _currentUser.UserId;
         var sectionKey = dto.SectionKey.Trim();
 
         var existing = await _db.WebsiteMenus.FirstOrDefaultAsync(m =>
             m.SectionKey == sectionKey &&
-            (isGlobal ? (m.OwnerFirebaseUid == null || m.OwnerFirebaseUid == "") : m.OwnerFirebaseUid == scopeUid), ct);
+            (effectiveWebsiteId.HasValue
+                ? m.WebsiteId == effectiveWebsiteId.Value
+                : (m.WebsiteId == null && (isGlobal ? (m.OwnerFirebaseUid == null || m.OwnerFirebaseUid == "") : m.OwnerFirebaseUid == scopeUid))), ct);
 
         if (existing != null)
         {
@@ -66,7 +87,7 @@ public class WebsiteContentController : ControllerBase
 
         var menu = new WebsiteMenu
         {
-            WebsiteId = dto.WebsiteId,
+            WebsiteId = effectiveWebsiteId,
             OwnerUserId = ownerUserId,
             OwnerFirebaseUid = scopeUid,
             Title = dto.Title.Trim(),
@@ -83,12 +104,12 @@ public class WebsiteContentController : ControllerBase
     }
 
     [HttpPut("menus/{id:int}")]
-    [Authorize(Policy = "Admin")]
+    [Authorize(Policy = "NotRestricted")]
     public async Task<IActionResult> UpdateMenu(int id, [FromBody] UpsertWebsiteMenuDto dto, CancellationToken ct)
     {
         var menu = await _db.WebsiteMenus.FindAsync(new object[] { id }, ct);
         if (menu == null) return NotFound();
-        if (!CanModifyScope(menu.OwnerUserId, menu.OwnerFirebaseUid)) return Forbid();
+        if (!await CanModifyEntityAsync(menu.WebsiteId, menu.OwnerUserId, menu.OwnerFirebaseUid, ct)) return Forbid();
 
         menu.Title = dto.Title.Trim();
         menu.RouteKey = dto.RouteKey.Trim();
@@ -102,12 +123,12 @@ public class WebsiteContentController : ControllerBase
     }
 
     [HttpDelete("menus/{id:int}")]
-    [Authorize(Policy = "Admin")]
+    [Authorize(Policy = "NotRestricted")]
     public async Task<IActionResult> DeleteMenu(int id, CancellationToken ct)
     {
         var menu = await _db.WebsiteMenus.FindAsync(new object[] { id }, ct);
         if (menu == null) return NotFound();
-        if (!CanModifyScope(menu.OwnerUserId, menu.OwnerFirebaseUid)) return Forbid();
+        if (!await CanModifyEntityAsync(menu.WebsiteId, menu.OwnerUserId, menu.OwnerFirebaseUid, ct)) return Forbid();
 
         _db.WebsiteMenus.Remove(menu);
         await _db.SaveChangesAsync(ct);
@@ -118,12 +139,23 @@ public class WebsiteContentController : ControllerBase
 
     [HttpGet("sections")]
     [AllowAnonymous]
-    public async Task<IActionResult> GetSections([FromQuery] string? ownerUid, [FromQuery] bool includeHidden = false, CancellationToken ct = default)
+    public async Task<IActionResult> GetSections(
+        [FromQuery] string? ownerUid,
+        [FromQuery] int? websiteId,
+        [FromQuery] bool includeHidden = false,
+        CancellationToken ct = default)
     {
         var query = _db.WebsiteSections.AsNoTracking().AsQueryable();
-        query = string.IsNullOrWhiteSpace(ownerUid)
-            ? query.Where(s => s.OwnerFirebaseUid == null || s.OwnerFirebaseUid == "")
-            : query.Where(s => s.OwnerFirebaseUid == ownerUid);
+        if (websiteId.HasValue)
+        {
+            query = query.Where(s => s.WebsiteId == websiteId.Value);
+        }
+        else
+        {
+            query = string.IsNullOrWhiteSpace(ownerUid)
+                ? query.Where(s => s.WebsiteId == null && (s.OwnerFirebaseUid == null || s.OwnerFirebaseUid == ""))
+                : query.Where(s => s.WebsiteId == null && s.OwnerFirebaseUid == ownerUid);
+        }
 
         if (!includeHidden)
             query = query.Where(s => s.IsVisible);
@@ -133,17 +165,27 @@ public class WebsiteContentController : ControllerBase
     }
 
     [HttpPost("sections")]
-    [Authorize(Policy = "Admin")]
-    public async Task<IActionResult> CreateSection([FromBody] UpsertWebsiteSectionDto dto, [FromQuery] bool globalScope = false, CancellationToken ct = default)
+    [Authorize(Policy = "NotRestricted")]
+    public async Task<IActionResult> CreateSection(
+        [FromBody] UpsertWebsiteSectionDto dto,
+        [FromQuery] bool globalScope = false,
+        [FromQuery] int? websiteId = null,
+        CancellationToken ct = default)
     {
-        var isGlobal = globalScope && _currentUser.IsSuperAdmin;
+        var effectiveWebsiteId = websiteId ?? dto.WebsiteId;
+        if (!await CanAccessCmsScopeAsync(effectiveWebsiteId, ct))
+            return Forbid();
+
+        var isGlobal = !effectiveWebsiteId.HasValue && globalScope && _currentUser.IsSuperAdmin;
         var scopeUid = isGlobal ? null : (_currentUser.FirebaseUid ?? _currentUser.UserId?.ToString());
         var ownerUserId = isGlobal ? null : _currentUser.UserId;
         var sectionKey = dto.SectionKey.Trim();
 
         var existing = await _db.WebsiteSections.FirstOrDefaultAsync(s =>
             s.SectionKey == sectionKey &&
-            (isGlobal ? (s.OwnerFirebaseUid == null || s.OwnerFirebaseUid == "") : s.OwnerFirebaseUid == scopeUid), ct);
+            (effectiveWebsiteId.HasValue
+                ? s.WebsiteId == effectiveWebsiteId.Value
+                : (s.WebsiteId == null && (isGlobal ? (s.OwnerFirebaseUid == null || s.OwnerFirebaseUid == "") : s.OwnerFirebaseUid == scopeUid))), ct);
 
         if (existing != null)
         {
@@ -173,7 +215,7 @@ public class WebsiteContentController : ControllerBase
 
         var section = new WebsiteSection
         {
-            WebsiteId = dto.WebsiteId,
+            WebsiteId = effectiveWebsiteId,
             OwnerUserId = ownerUserId,
             OwnerFirebaseUid = scopeUid,
             SectionKey = sectionKey,
@@ -205,12 +247,12 @@ public class WebsiteContentController : ControllerBase
     }
 
     [HttpPut("sections/{id:int}")]
-    [Authorize(Policy = "Admin")]
+    [Authorize(Policy = "NotRestricted")]
     public async Task<IActionResult> UpdateSection(int id, [FromBody] UpsertWebsiteSectionDto dto, CancellationToken ct)
     {
         var section = await _db.WebsiteSections.FindAsync(new object[] { id }, ct);
         if (section == null) return NotFound();
-        if (!CanModifyScope(section.OwnerUserId, section.OwnerFirebaseUid)) return Forbid();
+        if (!await CanModifyEntityAsync(section.WebsiteId, section.OwnerUserId, section.OwnerFirebaseUid, ct)) return Forbid();
 
         section.SectionKey = dto.SectionKey.Trim();
         section.Title = dto.Title.Trim();
@@ -239,12 +281,12 @@ public class WebsiteContentController : ControllerBase
     }
 
     [HttpDelete("sections/{id:int}")]
-    [Authorize(Policy = "Admin")]
+    [Authorize(Policy = "NotRestricted")]
     public async Task<IActionResult> DeleteSection(int id, CancellationToken ct)
     {
         var section = await _db.WebsiteSections.FindAsync(new object[] { id }, ct);
         if (section == null) return NotFound();
-        if (!CanModifyScope(section.OwnerUserId, section.OwnerFirebaseUid)) return Forbid();
+        if (!await CanModifyEntityAsync(section.WebsiteId, section.OwnerUserId, section.OwnerFirebaseUid, ct)) return Forbid();
 
         _db.WebsiteSections.Remove(section);
         await _db.SaveChangesAsync(ct);
@@ -255,29 +297,50 @@ public class WebsiteContentController : ControllerBase
 
     [HttpGet("settings")]
     [AllowAnonymous]
-    public async Task<IActionResult> GetSettings([FromQuery] string? ownerUid, CancellationToken ct = default)
+    public async Task<IActionResult> GetSettings(
+        [FromQuery] string? ownerUid,
+        [FromQuery] int? websiteId,
+        CancellationToken ct = default)
     {
-        var scopeKey = string.IsNullOrWhiteSpace(ownerUid) ? "global" : ownerUid.Trim();
-        var setting = await _db.WebsiteSettings.AsNoTracking().FirstOrDefaultAsync(s => s.ScopeKey == scopeKey, ct);
-        return Ok(setting ?? new WebsiteSetting { ScopeKey = scopeKey });
+        var scopeKey = websiteId.HasValue
+            ? $"website:{websiteId.Value}"
+            : (string.IsNullOrWhiteSpace(ownerUid) ? "global" : ownerUid.Trim());
+        var setting = await _db.WebsiteSettings.AsNoTracking()
+            .FirstOrDefaultAsync(s =>
+                websiteId.HasValue
+                    ? (s.WebsiteId == websiteId.Value || s.ScopeKey == scopeKey)
+                    : s.ScopeKey == scopeKey, ct);
+        return Ok(setting ?? new WebsiteSetting { ScopeKey = scopeKey, WebsiteId = websiteId });
     }
 
     [HttpPut("settings")]
-    [Authorize(Policy = "Admin")]
-    public async Task<IActionResult> UpsertSettings([FromBody] UpsertWebsiteSettingsDto dto, [FromQuery] bool globalScope = false, CancellationToken ct = default)
+    [Authorize(Policy = "NotRestricted")]
+    public async Task<IActionResult> UpsertSettings(
+        [FromBody] UpsertWebsiteSettingsDto dto,
+        [FromQuery] bool globalScope = false,
+        [FromQuery] int? websiteId = null,
+        CancellationToken ct = default)
     {
-        var scopeUid = ResolveWriteScopeUid(globalScope);
-        var scopeKey = scopeUid ?? "global";
+        var effectiveWebsiteId = websiteId ?? dto.WebsiteId;
+        if (!await CanAccessCmsScopeAsync(effectiveWebsiteId, ct))
+            return Forbid();
 
-        var setting = await _db.WebsiteSettings.FirstOrDefaultAsync(s => s.ScopeKey == scopeKey, ct);
+        var isGlobal = !effectiveWebsiteId.HasValue && globalScope && _currentUser.IsSuperAdmin;
+        var scopeUid = isGlobal ? null : (_currentUser.FirebaseUid ?? _currentUser.UserId?.ToString());
+        var scopeKey = effectiveWebsiteId.HasValue ? $"website:{effectiveWebsiteId.Value}" : (scopeUid ?? "global");
+
+        var setting = await _db.WebsiteSettings.FirstOrDefaultAsync(s =>
+            effectiveWebsiteId.HasValue
+                ? (s.WebsiteId == effectiveWebsiteId.Value || s.ScopeKey == scopeKey)
+                : s.ScopeKey == scopeKey, ct);
         if (setting == null)
         {
             setting = new WebsiteSetting
             {
                 ScopeKey = scopeKey,
-                OwnerUserId = globalScope && _currentUser.IsSuperAdmin ? null : _currentUser.UserId,
+                OwnerUserId = isGlobal ? null : _currentUser.UserId,
                 OwnerFirebaseUid = scopeUid,
-                WebsiteId = dto.WebsiteId
+                WebsiteId = effectiveWebsiteId
             };
             _db.WebsiteSettings.Add(setting);
         }
@@ -294,11 +357,17 @@ public class WebsiteContentController : ControllerBase
     // ── Content History & Template Snapshot Application ──
 
     [HttpGet("history")]
-    [Authorize(Policy = "Admin")]
-    public async Task<IActionResult> GetHistory([FromQuery] bool globalScope = false, CancellationToken ct = default)
+    [Authorize(Policy = "NotRestricted")]
+    public async Task<IActionResult> GetHistory(
+        [FromQuery] bool globalScope = false,
+        [FromQuery] int? websiteId = null,
+        CancellationToken ct = default)
     {
+        if (!await CanAccessCmsScopeAsync(websiteId, ct))
+            return Forbid();
+
         var scopeUid = ResolveWriteScopeUid(globalScope);
-        var scopeKey = scopeUid ?? "global";
+        var scopeKey = websiteId.HasValue ? $"website:{websiteId.Value}" : (scopeUid ?? "global");
 
         var items = await _db.ContentHistorySnapshots
             .AsNoTracking()
@@ -319,15 +388,19 @@ public class WebsiteContentController : ControllerBase
     }
 
     [HttpPost("apply-snapshot")]
-    [Authorize(Policy = "Admin")]
+    [Authorize(Policy = "NotRestricted")]
     public async Task<IActionResult> ApplySnapshot(
         [FromBody] ApplyContentSnapshotDto dto,
         [FromQuery] bool globalScope = false,
+        [FromQuery] int? websiteId = null,
         CancellationToken ct = default)
     {
-        var isGlobal = globalScope && _currentUser.IsSuperAdmin;
+        if (!await CanAccessCmsScopeAsync(websiteId, ct))
+            return Forbid();
+
+        var isGlobal = !websiteId.HasValue && globalScope && _currentUser.IsSuperAdmin;
         var scopeUid = isGlobal ? null : (_currentUser.FirebaseUid ?? _currentUser.UserId?.ToString());
-        var scopeKey = scopeUid ?? "global";
+        var scopeKey = websiteId.HasValue ? $"website:{websiteId.Value}" : (scopeUid ?? "global");
         var ownerUserId = isGlobal ? null : _currentUser.UserId;
 
         var strategy = _db.Database.CreateExecutionStrategy();
@@ -341,6 +414,7 @@ public class WebsiteContentController : ControllerBase
             {
                 backup = await CreateBackupSnapshotAsync(
                     isGlobal,
+                    websiteId,
                     scopeUid,
                     scopeKey,
                     ownerUserId,
@@ -351,6 +425,7 @@ public class WebsiteContentController : ControllerBase
 
             await ReplaceScopeContentAsync(
                 isGlobal,
+                websiteId,
                 scopeUid,
                 scopeKey,
                 ownerUserId,
@@ -375,16 +450,20 @@ public class WebsiteContentController : ControllerBase
     }
 
     [HttpPost("history/{id:int}/restore")]
-    [Authorize(Policy = "Admin")]
+    [Authorize(Policy = "NotRestricted")]
     public async Task<IActionResult> RestoreHistory(
         int id,
         [FromBody] RestoreHistorySnapshotDto dto,
         [FromQuery] bool globalScope = false,
+        [FromQuery] int? websiteId = null,
         CancellationToken ct = default)
     {
-        var isGlobal = globalScope && _currentUser.IsSuperAdmin;
+        if (!await CanAccessCmsScopeAsync(websiteId, ct))
+            return Forbid();
+
+        var isGlobal = !websiteId.HasValue && globalScope && _currentUser.IsSuperAdmin;
         var scopeUid = isGlobal ? null : (_currentUser.FirebaseUid ?? _currentUser.UserId?.ToString());
-        var scopeKey = scopeUid ?? "global";
+        var scopeKey = websiteId.HasValue ? $"website:{websiteId.Value}" : (scopeUid ?? "global");
         var ownerUserId = isGlobal ? null : _currentUser.UserId;
 
         var snapshot = await _db.ContentHistorySnapshots.FirstOrDefaultAsync(h => h.Id == id && h.ScopeKey == scopeKey, ct);
@@ -406,6 +485,7 @@ public class WebsiteContentController : ControllerBase
             {
                 backup = await CreateBackupSnapshotAsync(
                     isGlobal,
+                    websiteId,
                     scopeUid,
                     scopeKey,
                     ownerUserId,
@@ -416,6 +496,7 @@ public class WebsiteContentController : ControllerBase
 
             await ReplaceScopeContentAsync(
                 isGlobal,
+                websiteId,
                 scopeUid,
                 scopeKey,
                 ownerUserId,
@@ -440,11 +521,18 @@ public class WebsiteContentController : ControllerBase
     }
 
     [HttpDelete("history/{id:int}")]
-    [Authorize(Policy = "Admin")]
-    public async Task<IActionResult> DeleteHistory(int id, [FromQuery] bool globalScope = false, CancellationToken ct = default)
+    [Authorize(Policy = "NotRestricted")]
+    public async Task<IActionResult> DeleteHistory(
+        int id,
+        [FromQuery] bool globalScope = false,
+        [FromQuery] int? websiteId = null,
+        CancellationToken ct = default)
     {
+        if (!await CanAccessCmsScopeAsync(websiteId, ct))
+            return Forbid();
+
         var scopeUid = ResolveWriteScopeUid(globalScope);
-        var scopeKey = scopeUid ?? "global";
+        var scopeKey = websiteId.HasValue ? $"website:{websiteId.Value}" : (scopeUid ?? "global");
 
         var snapshot = await _db.ContentHistorySnapshots.FirstOrDefaultAsync(h => h.Id == id && h.ScopeKey == scopeKey, ct);
         if (snapshot == null)
@@ -457,6 +545,7 @@ public class WebsiteContentController : ControllerBase
 
     private async Task<ContentHistorySnapshot> CreateBackupSnapshotAsync(
         bool isGlobal,
+        int? websiteId,
         string? scopeUid,
         string scopeKey,
         int? ownerUserId,
@@ -465,7 +554,9 @@ public class WebsiteContentController : ControllerBase
         CancellationToken ct)
     {
         var currentMenus = await _db.WebsiteMenus.AsNoTracking()
-            .Where(m => isGlobal ? (m.OwnerFirebaseUid == null || m.OwnerFirebaseUid == "") : m.OwnerFirebaseUid == scopeUid)
+            .Where(m => websiteId.HasValue
+                ? m.WebsiteId == websiteId.Value
+                : (m.WebsiteId == null && (isGlobal ? (m.OwnerFirebaseUid == null || m.OwnerFirebaseUid == "") : m.OwnerFirebaseUid == scopeUid)))
             .OrderBy(m => m.SortOrder)
             .Select(m => new UpsertWebsiteMenuDto
             {
@@ -479,7 +570,9 @@ public class WebsiteContentController : ControllerBase
             .ToListAsync(ct);
 
         var currentSections = await _db.WebsiteSections.AsNoTracking()
-            .Where(s => isGlobal ? (s.OwnerFirebaseUid == null || s.OwnerFirebaseUid == "") : s.OwnerFirebaseUid == scopeUid)
+            .Where(s => websiteId.HasValue
+                ? s.WebsiteId == websiteId.Value
+                : (s.WebsiteId == null && (isGlobal ? (s.OwnerFirebaseUid == null || s.OwnerFirebaseUid == "") : s.OwnerFirebaseUid == scopeUid)))
             .OrderBy(s => s.SortOrder)
             .Select(s => new UpsertWebsiteSectionDto
             {
@@ -508,7 +601,7 @@ public class WebsiteContentController : ControllerBase
             .ToListAsync(ct);
 
         var currentSettings = await _db.WebsiteSettings.AsNoTracking()
-            .FirstOrDefaultAsync(s => s.ScopeKey == scopeKey, ct);
+            .FirstOrDefaultAsync(s => websiteId.HasValue ? (s.WebsiteId == websiteId.Value || s.ScopeKey == scopeKey) : s.ScopeKey == scopeKey, ct);
         var currentAgent = await _db.AgentConfigs.AsNoTracking()
             .FirstOrDefaultAsync(a => a.ConfigKey == "global", ct);
 
@@ -535,6 +628,7 @@ public class WebsiteContentController : ControllerBase
 
     private async Task ReplaceScopeContentAsync(
         bool isGlobal,
+        int? websiteId,
         string? scopeUid,
         string scopeKey,
         int? ownerUserId,
@@ -547,12 +641,16 @@ public class WebsiteContentController : ControllerBase
         CancellationToken ct)
     {
         var oldMenus = await _db.WebsiteMenus
-            .Where(m => isGlobal ? (m.OwnerFirebaseUid == null || m.OwnerFirebaseUid == "") : m.OwnerFirebaseUid == scopeUid)
+            .Where(m => websiteId.HasValue
+                ? m.WebsiteId == websiteId.Value
+                : (m.WebsiteId == null && (isGlobal ? (m.OwnerFirebaseUid == null || m.OwnerFirebaseUid == "") : m.OwnerFirebaseUid == scopeUid)))
             .ToListAsync(ct);
         _db.WebsiteMenus.RemoveRange(oldMenus);
 
         var oldSections = await _db.WebsiteSections
-            .Where(s => isGlobal ? (s.OwnerFirebaseUid == null || s.OwnerFirebaseUid == "") : s.OwnerFirebaseUid == scopeUid)
+            .Where(s => websiteId.HasValue
+                ? s.WebsiteId == websiteId.Value
+                : (s.WebsiteId == null && (isGlobal ? (s.OwnerFirebaseUid == null || s.OwnerFirebaseUid == "") : s.OwnerFirebaseUid == scopeUid)))
             .ToListAsync(ct);
         _db.WebsiteSections.RemoveRange(oldSections);
 
@@ -560,7 +658,7 @@ public class WebsiteContentController : ControllerBase
         {
             _db.WebsiteMenus.Add(new WebsiteMenu
             {
-                WebsiteId = dto.WebsiteId,
+                WebsiteId = websiteId ?? dto.WebsiteId,
                 OwnerUserId = ownerUserId,
                 OwnerFirebaseUid = scopeUid,
                 Title = dto.Title.Trim(),
@@ -577,7 +675,7 @@ public class WebsiteContentController : ControllerBase
         {
             _db.WebsiteSections.Add(new WebsiteSection
             {
-                WebsiteId = dto.WebsiteId,
+                WebsiteId = websiteId ?? dto.WebsiteId,
                 OwnerUserId = ownerUserId,
                 OwnerFirebaseUid = scopeUid,
                 SectionKey = dto.SectionKey.Trim(),
@@ -605,11 +703,13 @@ public class WebsiteContentController : ControllerBase
             });
         }
 
-        var setting = await _db.WebsiteSettings.FirstOrDefaultAsync(s => s.ScopeKey == scopeKey, ct);
+        var setting = await _db.WebsiteSettings.FirstOrDefaultAsync(s =>
+            websiteId.HasValue ? (s.WebsiteId == websiteId.Value || s.ScopeKey == scopeKey) : s.ScopeKey == scopeKey, ct);
         if (setting == null)
         {
             setting = new WebsiteSetting
             {
+                WebsiteId = websiteId,
                 ScopeKey = scopeKey,
                 OwnerUserId = ownerUserId,
                 OwnerFirebaseUid = scopeUid
@@ -621,7 +721,7 @@ public class WebsiteContentController : ControllerBase
         if (footerSettingsJson != null) setting.FooterSettingsJson = footerSettingsJson;
         setting.UpdatedAt = DateTime.UtcNow;
 
-        if (!string.IsNullOrWhiteSpace(agentConfigJson))
+        if (!string.IsNullOrWhiteSpace(agentConfigJson) && !websiteId.HasValue)
         {
             var agent = await _db.AgentConfigs.FirstOrDefaultAsync(a => a.ConfigKey == "global", ct);
             if (agent == null)
@@ -634,15 +734,29 @@ public class WebsiteContentController : ControllerBase
         }
     }
 
+    private async Task<bool> CanAccessCmsScopeAsync(int? websiteId, CancellationToken ct)
+    {
+        if (websiteId.HasValue)
+        {
+            var site = await _db.Websites.AsNoTracking().FirstOrDefaultAsync(w => w.Id == websiteId.Value, ct);
+            return site != null && _currentUser.OwnsRecord(site.OwnerUserId, site.OwnerFirebaseUid);
+        }
+        return _currentUser.IsAdmin;
+    }
+
+    private async Task<bool> CanModifyEntityAsync(int? websiteId, int? targetOwnerUserId, string? targetOwnerUid, CancellationToken ct)
+    {
+        if (websiteId.HasValue)
+        {
+            return await CanAccessCmsScopeAsync(websiteId, ct);
+        }
+        return _currentUser.IsAdmin && _currentUser.OwnsRecord(targetOwnerUserId, targetOwnerUid);
+    }
+
     private string? ResolveWriteScopeUid(bool globalScope)
     {
         if (globalScope && _currentUser.IsSuperAdmin)
             return null;
         return _currentUser.FirebaseUid ?? _currentUser.UserId?.ToString();
-    }
-
-    private bool CanModifyScope(int? targetOwnerUserId, string? targetOwnerUid)
-    {
-        return _currentUser.OwnsRecord(targetOwnerUserId, targetOwnerUid);
     }
 }

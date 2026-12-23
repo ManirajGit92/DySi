@@ -1,7 +1,7 @@
 <div class="page" [class.dark-theme]="isDarkTheme">
 
   @if (user$ | async; as user) {
-    @if (isAdmin$ | async) {
+    @if ((isAdmin$ | async) || tenantWebsiteId !== null) {
       <!-- Top SaaS Navigation Bar -->
       <header class="dysi-topbar">
         <div class="dysi-brand" (click)="selectTab('settings')" role="button" tabindex="0">
@@ -19,8 +19,8 @@
             </svg>
           </div>
           <div class="dysi-brand-text">
-            <span class="dysi-brand-name">Dysi</span>
-            <span class="dysi-brand-sub">Website Manager</span>
+            <span class="dysi-brand-name">{{ tenantBusinessName || 'Dysi' }}</span>
+            <span class="dysi-brand-sub">{{ tenantSlug ? ('/' + tenantSlug + ' · Website Manager') : 'Website Manager' }}</span>
           </div>
         </div>
 
@@ -31,7 +31,7 @@
               <span>Settings</span>
             </button>
           }
-          @if (permissions()['settings']) {
+          @if (permissions()['feedback-questions']) {
             <button type="button" class="nav-pill-item" [class.active]="activeTab === 'feedback-questions'" (click)="selectTab('feedback-questions')">
               <i class="fa-regular fa-comment-dots"></i>
               <span>Feedback Questions</span>
@@ -98,10 +98,10 @@
       <div class="tabs-container">
         <div class="tab-content" [class.tab-content--flush]="activeTab === 'settings' || activeTab === 'dashboard' || activeTab === 'products' || activeTab === 'bookings' || activeTab === 'booking-settings'">
           <div *ngIf="activeTab === 'settings' && permissions()['settings']">
-            <app-settings></app-settings>
+            <app-settings [tenantSlug]="tenantSlug"></app-settings>
           </div>
 
-          <div *ngIf="activeTab === 'feedback-questions' && permissions()['settings']">
+          <div *ngIf="activeTab === 'feedback-questions' && permissions()['feedback-questions']">
             <app-feedback-questions-mgr></app-feedback-questions-mgr>
           </div>
 
@@ -1014,7 +1014,7 @@
           </div>
         </div>
       </div>
-    @} @else if ((isAdmin$ | async) === false) {
+    } @else if ((isAdmin$ | async) === false) {
       <!-- Access Denied Card -->
       <section class="access-denied-card card">
         <div class="icon-warning">
@@ -1033,7 +1033,7 @@
         <p>Checking your administrative credentials in Firestore...</p>
       </section>
     }
-  @} @else {
+  } @else {
     <!-- Login Card -->
     <section class="login-card card">
       <h2>Admin Login</h2>

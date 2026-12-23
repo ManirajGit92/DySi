@@ -20,8 +20,10 @@ import { Observable, BehaviorSubject, catchError, combineLatest, firstValueFrom,
 import { environment } from '../../../environments/environment';
 
 import {
+  ContactSectionConfig,
   FooterSettings,
   HeaderSettings,
+  HeroSlide,
   MenuItem,
   ThemeSettings,
   WebsiteSection,
@@ -66,118 +68,46 @@ export class WebsiteDataService {
 
   readonly isAdmin$: Observable<boolean> = this.authService.isAdmin$;
 
-  // Real-time lists for Super Admin page
-  readonly allUsers$ = collectionData(collection(this.firestore, 'users'), { idField: 'id' }) as Observable<any[]>;
-  readonly allAdmins$ = collectionData(collection(this.firestore, 'admins'), { idField: 'id' }) as Observable<any[]>;
-  readonly allSuperAdmins$ = collectionData(collection(this.firestore, 'super_admin'), { idField: 'id' }) as Observable<any[]>;
-  readonly allRestricted$ = collectionData(collection(this.firestore, 'restricted_users'), { idField: 'id' }) as Observable<any[]>;
-  readonly allAllowed$ = collectionData(collection(this.firestore, 'allowed_users'), { idField: 'id' }) as Observable<any[]>;
-
-  readonly usersWithRoles$: Observable<any[]> = combineLatest([
-    this.allUsers$.pipe(startWith([])),
-    this.allAdmins$.pipe(startWith([])),
-    this.allSuperAdmins$.pipe(startWith([])),
-    this.allRestricted$.pipe(startWith([])),
-    this.allAllowed$.pipe(startWith([])),
-  ]).pipe(
-    map(([users, admins, superAdmins, restricted, allowed]) => {
-      const adminEmails = new Set(admins.map((a) => a.id));
-      const superAdminEmails = new Set(superAdmins.map((sa) => sa.id));
-      const restrictedEmails = new Set(restricted.map((r) => r.id));
-      const allowedEmails = new Set(allowed.map((al) => al.id));
-
-      return users.map((user) => ({
-        ...user,
-        isAdmin: adminEmails.has(user.email) || user.email === 'manirajmca.ac@gmail.com',
-        isSuperAdmin: superAdminEmails.has(user.email) || user.email === 'manirajmca.ac@gmail.com',
-        isRestricted: restrictedEmails.has(user.email),
-        isAllowed: allowedEmails.has(user.email) || !restrictedEmails.has(user.email),
-      }));
-    })
-  );
-
-  readonly accessControlLogs$ = collectionData(
-    query(collection(this.firestore, 'access_control'), orderBy('timestamp', 'desc')),
-    { idField: 'id' }
-  ) as Observable<any[]>;
-
-  readonly allAdminSectionsPermissions$ = collectionData(
-    collection(this.firestore, 'admin_sections_permissions'),
-    { idField: 'id' }
-  ) as Observable<any[]>;
-
-  readonly adminsWithPermissions$: Observable<any[]> = combineLatest([
-    this.usersWithRoles$,
-    this.allAdminSectionsPermissions$.pipe(startWith([]))
-  ]).pipe(
-    map(([users, allPermissions]) => {
-      const permissionsMap = new Map(allPermissions.map((p) => [p.id, p.sections]));
-      return users
-        .filter(u => u.isAdmin)
-        .map(u => {
-          const sections = permissionsMap.get(u.email) || {
-            dashboard: true,
-            products: true,
-            settings: true,
-            users: true,
-            analytics: true,
-            bookings: true,
-            'booking-settings': true
-          };
-          return {
-            ...u,
-            sections
-          };
-        });
-    })
-  );
+  // Legacy observables kept as safe no-op streams (Super Admin & RBAC now use .NET SQL APIs)
+  readonly allUsers$ = of([] as any[]);
+  readonly allAdmins$ = of([] as any[]);
+  readonly allSuperAdmins$ = of([] as any[]);
+  readonly allRestricted$ = of([] as any[]);
+  readonly allAllowed$ = of([] as any[]);
+  readonly usersWithRoles$: Observable<any[]> = of([]);
+  readonly accessControlLogs$ = of([] as any[]);
+  readonly allAdminSectionsPermissions$ = of([] as any[]);
+  readonly adminsWithPermissions$: Observable<any[]> = of([]);
 
   readonly userSectionsPermission$: Observable<Record<string, boolean>> = this.user$.pipe(
-    switchMap(user => {
-      const email = user?.email;
-      if (!email) return of({});
-      return this.isSuperAdmin$.pipe(
-        switchMap(isSuper => {
-          if (isSuper) {
-            return of({
-              dashboard: true,
-              products: true,
-              settings: true,
-              users: true,
-              analytics: true,
-              bookings: true,
-              'booking-settings': true
-            });
-          }
-          const docRef = doc(this.firestore, 'admin_sections_permissions', email);
-          return docData(docRef).pipe(
-            map((data: any) => {
-              if (!data || !data.sections) {
-                return {
-                  dashboard: true,
-                  products: true,
-                  settings: true,
-                  users: true,
-                  analytics: true,
-                  bookings: true,
-                  'booking-settings': true
-                };
-              }
-              return data.sections;
-            }),
-            catchError(() => of({
-              dashboard: true,
-              products: true,
-              settings: true,
-              users: true,
-              analytics: true,
-              bookings: true,
-              'booking-settings': true
-            }))
-          );
-        })
-      );
-    })
+    map((user) => {
+      const defaultPermissions: Record<string, boolean> = {
+        dashboard: true,
+        products: true,
+        settings: true,
+        users: true,
+        analytics: true,
+        bookings: true,
+        'booking-settings': true,
+        'feedback-questions': true,
+      };
+      if (!user?.email) return {};
+      if (user.isSuperAdmin && !user.isRestricted) {
+        return defaultPermissions;
+      }
+      if (!user.sectionPermissionsJson) {
+        return defaultPermissions;
+      }
+      try {
+        const parsed = JSON.parse(user.sectionPermissionsJson);
+        if (parsed && typeof parsed === 'object') {
+          return { ...defaultPermissions, ...parsed };
+        }
+      } catch {
+        // fallback to default permissions if JSON is malformed
+      }
+      return defaultPermissions;
+    }),
   );
 
   constructor() {}
@@ -265,23 +195,38 @@ export class WebsiteDataService {
     });
   }
 
-  readonly userSite$: Observable<SiteConfig | null> = this.user$.pipe(
-    switchMap((user) => {
-      if (!user?.uid) return of(null);
-      const sitesRef = collection(this.firestore, 'sites');
-      const q = query(sitesRef, where('ownerUid', '==', user.uid));
-      return collectionData(q, { idField: 'id' }).pipe(
-        map((docs) => (docs.length ? (docs[0] as SiteConfig) : null)),
-        catchError(() => of(null))
-      );
-    })
-  );
+  readonly userSite$: Observable<SiteConfig | null> = of(null);
 
-  readonly allSites$ = collectionData(collection(this.firestore, 'sites'), { idField: 'id' }) as Observable<SiteConfig[]>;
+  readonly allSites$ = of([] as SiteConfig[]);
+
+  private activeWebsiteId: number | null = null;
+
+  setActiveWebsiteId(websiteId: number | null): void {
+    if (this.activeWebsiteId === websiteId) return;
+    this.activeWebsiteId = websiteId;
+    this.menusModifiedInSession = false;
+    this.sectionsModifiedInSession = false;
+    this.refreshCms();
+  }
+
+  getActiveWebsiteId(): number | null {
+    return this.activeWebsiteId;
+  }
+
+  private getCmsReadQuery(prefix: '?' | '&' = '?'): string {
+    return this.activeWebsiteId != null ? `${prefix}websiteId=${this.activeWebsiteId}` : '';
+  }
+
+  private getCmsScopeQuery(prefix: '?' | '&' = '?'): string {
+    if (this.activeWebsiteId != null) {
+      return `${prefix}websiteId=${this.activeWebsiteId}`;
+    }
+    return this.authService.currentUser?.isSuperAdmin ? `${prefix}globalScope=true` : '';
+  }
 
   readonly allMenus$: Observable<MenuItem[]> = this.cmsRefreshSubject.pipe(
     switchMap(() =>
-      this.http.get<any[]>(`${this.cmsBaseUrl}/menus?includeHidden=true`).pipe(
+      this.http.get<any[]>(`${this.cmsBaseUrl}/menus?includeHidden=true${this.getCmsReadQuery('&')}`).pipe(
         map((items) =>
           items.length
             ? items.map((m) => ({
@@ -310,7 +255,7 @@ export class WebsiteDataService {
 
   readonly allSections$: Observable<WebsiteSection[]> = this.cmsRefreshSubject.pipe(
     switchMap(() =>
-      this.http.get<any[]>(`${this.cmsBaseUrl}/sections?includeHidden=true`).pipe(
+      this.http.get<any[]>(`${this.cmsBaseUrl}/sections?includeHidden=true${this.getCmsReadQuery('&')}`).pipe(
         map((items) =>
           items.length
             ? items.map((s) => ({
@@ -335,7 +280,8 @@ export class WebsiteDataService {
                 cards: this.safeParseJson(s.cardsJson, []),
                 faqs: this.safeParseJson(s.faqsJson, []),
                 gallery: this.safeParseJson(s.galleryJson, []),
-                slides: this.safeParseJson(s.slidesJson, []),
+                slides: this.extractSlides(s.slidesJson),
+                contactConfig: this.extractContactConfig(s.slidesJson),
               }))
             : this.sectionsModifiedInSession
               ? []
@@ -358,7 +304,7 @@ export class WebsiteDataService {
 
   private readonly cmsSettings$ = this.cmsRefreshSubject.pipe(
     switchMap(() =>
-      this.http.get<any>(`${this.cmsBaseUrl}/settings`).pipe(
+      this.http.get<any>(`${this.cmsBaseUrl}/settings${this.getCmsReadQuery('?')}`).pipe(
         catchError(() => of(null)),
       ),
     ),
@@ -574,7 +520,7 @@ export class WebsiteDataService {
     if (numericId) {
       await firstValueFrom(this.http.put(`${this.cmsBaseUrl}/menus/${numericId}`, payload));
     } else {
-      const scopeQuery = this.authService.currentUser?.isSuperAdmin ? '?globalScope=true' : '';
+      const scopeQuery = this.getCmsScopeQuery('?');
       await firstValueFrom(this.http.post(`${this.cmsBaseUrl}/menus${scopeQuery}`, payload));
     }
     this.refreshCms();
@@ -588,7 +534,7 @@ export class WebsiteDataService {
       // Deleting a fallback default menu before SQL menus were initialized:
       // persist the remaining default menus so the deleted one is removed permanently.
       const remaining = defaultMenus.filter((m) => m.id !== id && m.sectionId !== id);
-      const scopeQuery = this.authService.currentUser?.isSuperAdmin ? '?globalScope=true' : '';
+      const scopeQuery = this.getCmsScopeQuery('?');
       for (const menu of remaining) {
         await firstValueFrom(
           this.http.post(`${this.cmsBaseUrl}/menus${scopeQuery}`, {
@@ -625,13 +571,13 @@ export class WebsiteDataService {
       cardsJson: JSON.stringify(section.cards || []),
       faqsJson: JSON.stringify(section.faqs || []),
       galleryJson: JSON.stringify(section.gallery || []),
-      slidesJson: JSON.stringify(section.slides || []),
+      slidesJson: this.serializeSlidesOrContact(section),
     };
     const numericId = section.id && /^\d+$/.test(section.id) ? Number(section.id) : null;
     if (numericId) {
       await firstValueFrom(this.http.put(`${this.cmsBaseUrl}/sections/${numericId}`, payload));
     } else {
-      const scopeQuery = this.authService.currentUser?.isSuperAdmin ? '?globalScope=true' : '';
+      const scopeQuery = this.getCmsScopeQuery('?');
       await firstValueFrom(this.http.post(`${this.cmsBaseUrl}/sections${scopeQuery}`, payload));
     }
     this.refreshCms();
@@ -643,7 +589,7 @@ export class WebsiteDataService {
       await firstValueFrom(this.http.delete(`${this.cmsBaseUrl}/sections/${id}`));
     } else {
       const remaining = defaultSections.filter((s) => s.id !== id && s.sectionId !== id);
-      const scopeQuery = this.authService.currentUser?.isSuperAdmin ? '?globalScope=true' : '';
+      const scopeQuery = this.getCmsScopeQuery('?');
       for (const section of remaining) {
         await firstValueFrom(
           this.http.post(`${this.cmsBaseUrl}/sections${scopeQuery}`, {
@@ -666,7 +612,7 @@ export class WebsiteDataService {
             cardsJson: JSON.stringify(section.cards || []),
             faqsJson: JSON.stringify(section.faqs || []),
             galleryJson: JSON.stringify(section.gallery || []),
-            slidesJson: JSON.stringify(section.slides || []),
+            slidesJson: this.serializeSlidesOrContact(section),
           }),
         );
       }
@@ -675,7 +621,7 @@ export class WebsiteDataService {
   }
 
   async saveThemeSettings(settings: ThemeSettings): Promise<void> {
-    const scopeQuery = this.authService.currentUser?.isSuperAdmin ? '?globalScope=true' : '';
+    const scopeQuery = this.getCmsScopeQuery('?');
     await firstValueFrom(
       this.http.put(`${this.cmsBaseUrl}/settings${scopeQuery}`, {
         themeSettingsJson: JSON.stringify(settings),
@@ -685,7 +631,7 @@ export class WebsiteDataService {
   }
 
   async saveFooterSettings(settings: FooterSettings): Promise<void> {
-    const scopeQuery = this.authService.currentUser?.isSuperAdmin ? '?globalScope=true' : '';
+    const scopeQuery = this.getCmsScopeQuery('?');
     await firstValueFrom(
       this.http.put(`${this.cmsBaseUrl}/settings${scopeQuery}`, {
         footerSettingsJson: JSON.stringify(settings),
@@ -695,7 +641,7 @@ export class WebsiteDataService {
   }
 
   async saveHeaderSettings(settings: HeaderSettings): Promise<void> {
-    const scopeQuery = this.authService.currentUser?.isSuperAdmin ? '?globalScope=true' : '';
+    const scopeQuery = this.getCmsScopeQuery('?');
     await firstValueFrom(
       this.http.put(`${this.cmsBaseUrl}/settings${scopeQuery}`, {
         headerSettingsJson: JSON.stringify(settings),
@@ -736,7 +682,7 @@ export class WebsiteDataService {
       hasAgentConfig: boolean;
     }>
   > {
-    const scopeQuery = this.authService.currentUser?.isSuperAdmin ? '?globalScope=true' : '';
+    const scopeQuery = this.getCmsScopeQuery('?');
     return this.http.get<any[]>(`${this.cmsBaseUrl}/history${scopeQuery}`).pipe(
       catchError(() => of([])),
     );
@@ -753,7 +699,7 @@ export class WebsiteDataService {
     footer: FooterSettings;
     agentConfigJson?: string;
   }): Promise<void> {
-    const scopeQuery = this.authService.currentUser?.isSuperAdmin ? '?globalScope=true' : '';
+    const scopeQuery = this.getCmsScopeQuery('?');
     await firstValueFrom(
       this.http.post(`${this.cmsBaseUrl}/apply-snapshot${scopeQuery}`, {
         backupCurrent: payload.backupCurrent,
@@ -786,7 +732,7 @@ export class WebsiteDataService {
           cardsJson: JSON.stringify(s.cards || []),
           faqsJson: JSON.stringify(s.faqs || []),
           galleryJson: JSON.stringify(s.gallery || []),
-          slidesJson: JSON.stringify(s.slides || []),
+          slidesJson: this.serializeSlidesOrContact(s),
         })),
         themeSettingsJson: JSON.stringify(payload.theme),
         headerSettingsJson: JSON.stringify(payload.header),
@@ -800,7 +746,7 @@ export class WebsiteDataService {
   }
 
   async restoreContentHistory(id: number, backupCurrent: boolean, backupLabel?: string): Promise<void> {
-    const scopeQuery = this.authService.currentUser?.isSuperAdmin ? '?globalScope=true' : '';
+    const scopeQuery = this.getCmsScopeQuery('?');
     await firstValueFrom(
       this.http.post(`${this.cmsBaseUrl}/history/${id}/restore${scopeQuery}`, {
         backupCurrent,
@@ -813,8 +759,37 @@ export class WebsiteDataService {
   }
 
   async deleteContentHistory(id: number): Promise<void> {
-    const scopeQuery = this.authService.currentUser?.isSuperAdmin ? '?globalScope=true' : '';
+    const scopeQuery = this.getCmsScopeQuery('?');
     await firstValueFrom(this.http.delete(`${this.cmsBaseUrl}/history/${id}${scopeQuery}`));
+  }
+
+  private extractSlides(raw: string | null | undefined): HeroSlide[] {
+    const parsed = this.safeParseJson<any>(raw, []);
+    if (Array.isArray(parsed)) {
+      return parsed;
+    }
+    if (parsed && Array.isArray(parsed.slides)) {
+      return parsed.slides;
+    }
+    return [];
+  }
+
+  private extractContactConfig(raw: string | null | undefined): ContactSectionConfig | undefined {
+    const parsed = this.safeParseJson<any>(raw, null);
+    if (parsed && !Array.isArray(parsed) && parsed.contactConfig) {
+      return parsed.contactConfig as ContactSectionConfig;
+    }
+    return undefined;
+  }
+
+  private serializeSlidesOrContact(section: WebsiteSection): string {
+    if (section.contactConfig) {
+      return JSON.stringify({
+        slides: section.slides || [],
+        contactConfig: section.contactConfig,
+      });
+    }
+    return JSON.stringify(section.slides || []);
   }
 
   private safeParseJson<T>(raw: string | null | undefined, fallback: T): T {
@@ -1182,6 +1157,18 @@ export const defaultSections: WebsiteSection[] = [
     ],
     faqs: [],
     gallery: [],
+    contactConfig: {
+      viewStyle: 'split',
+      showMap: true,
+      mapTitle: 'Our Location',
+      mapAddress: 'Bengaluru, India',
+      mapEmbedUrl: '',
+      fields: [
+        { id: 'name', label: 'Name', type: 'text', placeholder: 'Your name', required: true, readonly: false },
+        { id: 'email', label: 'Email', type: 'email', placeholder: 'you@example.com', required: true, readonly: false },
+        { id: 'message', label: 'Message', type: 'textarea', placeholder: 'Tell us about your project', required: true, readonly: false },
+      ],
+    },
   },
   {
     id: 'faq',

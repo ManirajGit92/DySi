@@ -1,5 +1,5 @@
 import { AsyncPipe, CommonModule } from '@angular/common';
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, HostListener, Input, computed, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
@@ -8,6 +8,8 @@ import { SliderModule } from 'primeng/slider';
 import { DialogModule } from 'primeng/dialog';
 
 import {
+  ContactSectionConfig,
+  ContactFormField,
   ContentCard,
   FaqItem,
   FooterSettings,
@@ -25,6 +27,7 @@ import {
   defaultThemeSettings,
 } from '../../core/services/website-data.service';
 import { AgentConfigService } from '../../core/services/agent-config.service';
+import { ThemeService } from '../../core/services/theme.service';
 import {
   WEBSITE_TEMPLATES,
   WebsiteTemplateDefinition,
@@ -40,9 +43,12 @@ import { AgentConfigComponent } from '../admin/agent-config/agent-config';
   styleUrl: './settings.scss',
 })
 export class Settings {
+  @Input() tenantSlug: string | null = null;
+
   private readonly fb = inject(FormBuilder);
   private readonly websiteData = inject(WebsiteDataService);
   private readonly agentConfigService = inject(AgentConfigService);
+  private readonly themeService = inject(ThemeService);
   private readonly router = inject(Router);
 
   readonly user$ = this.websiteData.user$;
@@ -55,6 +61,115 @@ export class Settings {
   readonly activeTab = signal<
     'menus' | 'sections' | 'theme' | 'footer' | 'header' | 'templates' | 'history' | 'agent-config'
   >('sections');
+
+  readonly famousFonts: Array<{ name: string; category: string }> = [
+    { name: 'Inter', category: 'Sans-Serif' },
+    { name: 'Poppins', category: 'Sans-Serif' },
+    { name: 'Roboto', category: 'Sans-Serif' },
+    { name: 'Open Sans', category: 'Sans-Serif' },
+    { name: 'Montserrat', category: 'Sans-Serif' },
+    { name: 'Lato', category: 'Sans-Serif' },
+    { name: 'Nunito', category: 'Sans-Serif' },
+    { name: 'Plus Jakarta Sans', category: 'Sans-Serif' },
+    { name: 'DM Sans', category: 'Sans-Serif' },
+    { name: 'Outfit', category: 'Sans-Serif' },
+    { name: 'Work Sans', category: 'Sans-Serif' },
+    { name: 'Raleway', category: 'Sans-Serif' },
+    { name: 'Rubik', category: 'Sans-Serif' },
+    { name: 'Manrope', category: 'Sans-Serif' },
+    { name: 'Urbanist', category: 'Sans-Serif' },
+    { name: 'Quicksand', category: 'Sans-Serif' },
+    { name: 'Mulish', category: 'Sans-Serif' },
+    { name: 'Ubuntu', category: 'Sans-Serif' },
+    { name: 'Source Sans 3', category: 'Sans-Serif' },
+    { name: 'PT Sans', category: 'Sans-Serif' },
+    { name: 'Karla', category: 'Sans-Serif' },
+    { name: 'Barlow', category: 'Sans-Serif' },
+    { name: 'Jost', category: 'Sans-Serif' },
+    { name: 'Figtree', category: 'Sans-Serif' },
+    { name: 'Space Grotesk', category: 'Sans-Serif' },
+    { name: 'Playfair Display', category: 'Serif' },
+    { name: 'Merriweather', category: 'Serif' },
+    { name: 'Lora', category: 'Serif' },
+    { name: 'PT Serif', category: 'Serif' },
+    { name: 'Crimson Text', category: 'Serif' },
+    { name: 'EB Garamond', category: 'Serif' },
+    { name: 'Libre Baskerville', category: 'Serif' },
+    { name: 'Cormorant Garamond', category: 'Serif' },
+    { name: 'DM Serif Display', category: 'Serif' },
+    { name: 'Bitter', category: 'Serif' },
+    { name: 'Georgia', category: 'System Serif' },
+    { name: 'Times New Roman', category: 'System Serif' },
+    { name: 'Oswald', category: 'Display' },
+    { name: 'Bebas Neue', category: 'Display' },
+    { name: 'Anton', category: 'Display' },
+    { name: 'Righteous', category: 'Display' },
+    { name: 'Cinzel', category: 'Display' },
+    { name: 'Pacifico', category: 'Handwriting' },
+    { name: 'Dancing Script', category: 'Handwriting' },
+    { name: 'Caveat', category: 'Handwriting' },
+    { name: 'Lobster', category: 'Handwriting' },
+    { name: 'JetBrains Mono', category: 'Monospace' },
+    { name: 'Fira Code', category: 'Monospace' },
+    { name: 'Source Code Pro', category: 'Monospace' },
+    { name: 'IBM Plex Mono', category: 'Monospace' },
+    { name: 'Space Mono', category: 'Monospace' },
+    { name: 'Arial', category: 'System Sans' },
+    { name: 'Verdana', category: 'System Sans' },
+    { name: 'Courier New', category: 'System Mono' },
+  ];
+
+  readonly isThemeFontDropdownOpen = signal(false);
+  readonly themeFontFilter = signal('');
+  readonly livePreviewFont = signal(defaultThemeSettings.fontFamily);
+
+  readonly filteredFamousFonts = computed(() => {
+    const q = this.themeFontFilter().trim().toLowerCase();
+    if (!q) return this.famousFonts;
+    return this.famousFonts.filter(
+      (f) => f.name.toLowerCase().includes(q) || f.category.toLowerCase().includes(q),
+    );
+  });
+
+  @HostListener('document:click')
+  onDocumentClickCloseFontDropdown(): void {
+    this.isThemeFontDropdownOpen.set(false);
+  }
+
+  openThemeFontDropdown(event: Event): void {
+    event.stopPropagation();
+    this.themeFontFilter.set('');
+    this.isThemeFontDropdownOpen.set(true);
+    for (const f of this.famousFonts.slice(0, 20)) {
+      this.themeService.loadGoogleFont(f.name);
+    }
+  }
+
+  onThemeFontInput(event: Event): void {
+    const value = (event.target as HTMLInputElement).value;
+    this.themeFontFilter.set(value);
+    this.isThemeFontDropdownOpen.set(true);
+    this.applyLiveFontPreview(value);
+  }
+
+  selectThemeFont(fontName: string, event?: Event): void {
+    event?.stopPropagation();
+    this.themeForm.controls.fontFamily.setValue(fontName);
+    this.themeFontFilter.set('');
+    this.isThemeFontDropdownOpen.set(false);
+    this.applyLiveFontPreview(fontName);
+  }
+
+  private applyLiveFontPreview(fontName: string): void {
+    const clean = (fontName || '').trim() || defaultThemeSettings.fontFamily;
+    this.livePreviewFont.set(clean);
+    this.themeService.loadGoogleFont(clean);
+    this.themeService.applySettings({
+      ...this.themeService.settings(),
+      ...this.themeForm.getRawValue(),
+      fontFamily: clean,
+    });
+  }
 
   // Templates & Content History state
   readonly templates = WEBSITE_TEMPLATES;
@@ -109,6 +224,16 @@ export class Settings {
   readonly selectedImageFileName = signal('');
   readonly selectedLogoFileName = signal('');
   readonly showAdvancedFields = signal(false);
+  readonly showCardsSection = signal(false);
+  readonly showFaqsSection = signal(false);
+  readonly showGallerySection = signal(false);
+  readonly showContactConfigSection = signal(true);
+  readonly editorCards = signal<ContentCard[]>([]);
+  readonly editorFaqs = signal<FaqItem[]>([]);
+  readonly editorGallery = signal<string[]>([]);
+  readonly editorContactConfig = signal<ContactSectionConfig>(this.createDefaultContactConfig());
+  readonly cardUploadIndex = signal<number | null>(null);
+  readonly galleryUploadIndex = signal<number | null>(null);
   readonly draggedSectionKey = signal<string | null>(null);
   readonly dragOverSectionKey = signal<string | null>(null);
 
@@ -208,9 +333,11 @@ export class Settings {
     this.sectionForm.valueChanges.subscribe(() =>
       this.previewSection.set(this.buildSectionFromForm(false)),
     );
-    this.themeSettings$.subscribe((settings) =>
-      this.themeForm.patchValue(settings, { emitEvent: false }),
-    );
+    this.themeSettings$.subscribe((settings) => {
+      this.themeForm.patchValue(settings, { emitEvent: false });
+      this.livePreviewFont.set(settings.fontFamily || defaultThemeSettings.fontFamily);
+      this.themeService.loadGoogleFont(settings.fontFamily);
+    });
     this.footerSettings$.subscribe((settings) => {
       this.footerForm.patchValue(
         {
@@ -312,6 +439,10 @@ export class Settings {
       faqsJson: JSON.stringify(section.faqs ?? [], null, 2),
       galleryJson: JSON.stringify(section.gallery ?? [], null, 2),
     });
+    this.editorCards.set((section.cards ?? []).map((c) => ({ ...c })));
+    this.editorFaqs.set((section.faqs ?? []).map((f) => ({ ...f })));
+    this.editorGallery.set([...(section.gallery ?? [])]);
+    this.editorContactConfig.set(this.cloneContactConfig(section.contactConfig));
     this.editorSlides.set(section.slides || []);
     this.previewSection.set(section);
     this.activeTab.set('sections');
@@ -355,6 +486,10 @@ export class Settings {
       faqsJson: JSON.stringify(defaults.faqs, null, 2),
       galleryJson: JSON.stringify(defaults.gallery, null, 2),
     });
+    this.editorCards.set(defaults.cards.map((c) => ({ ...c })));
+    this.editorFaqs.set(defaults.faqs.map((f) => ({ ...f })));
+    this.editorGallery.set([...defaults.gallery]);
+    this.editorContactConfig.set(this.createDefaultContactConfig());
     this.editorSlides.set(defaults.slides || []);
 
     const newSection = this.buildSectionFromForm(true);
@@ -389,6 +524,10 @@ export class Settings {
       faqsJson: JSON.stringify(defaults.faqs, null, 2),
       galleryJson: JSON.stringify(defaults.gallery, null, 2),
     });
+    this.editorCards.set(defaults.cards.map((c) => ({ ...c })));
+    this.editorFaqs.set(defaults.faqs.map((f) => ({ ...f })));
+    this.editorGallery.set([...defaults.gallery]);
+    this.editorContactConfig.set(this.createDefaultContactConfig());
     this.editorSlides.set(defaults.slides || []);
     this.previewSection.set(this.buildSectionFromForm(false));
     this.status.set(`Loaded default content for "${layout}" layout.`);
@@ -748,6 +887,14 @@ export class Settings {
   }
 
   viewLiveSite(): void {
+    if (this.tenantSlug) {
+      void this.router.navigate(['/', this.tenantSlug]);
+    } else {
+      void this.router.navigate(['/official']);
+    }
+  }
+
+  viewOfficialSite(): void {
     void this.router.navigate(['/official']);
   }
 
@@ -877,6 +1024,121 @@ export class Settings {
     this.previewSection.set(this.buildSectionFromForm(false));
   }
 
+  private syncCardsToForm(cards: ContentCard[]): void {
+    this.editorCards.set(cards);
+    this.sectionForm.patchValue({ cardsJson: JSON.stringify(cards, null, 2) }, { emitEvent: false });
+    this.previewSection.set(this.buildSectionFromForm(false));
+  }
+
+  addCard(): void {
+    const cards = [
+      ...this.editorCards(),
+      {
+        icon: 'fa-solid fa-star',
+        title: '',
+        subtitle: '',
+        description: '',
+        imageUrl: '',
+        link: '',
+      },
+    ];
+    this.syncCardsToForm(cards);
+  }
+
+  updateCard(index: number, field: keyof ContentCard, value: string): void {
+    const cards = this.editorCards().map((card, i) =>
+      i === index ? { ...card, [field]: value } : card,
+    );
+    this.syncCardsToForm(cards);
+  }
+
+  removeCard(index: number): void {
+    const cards = this.editorCards().filter((_, i) => i !== index);
+    this.syncCardsToForm(cards);
+  }
+
+  async uploadCardImage(index: number, event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) return;
+    this.cardUploadIndex.set(index);
+    this.uploadStatus.set('Uploading card image...');
+    try {
+      const url = await this.websiteData.uploadImage(file);
+      this.updateCard(index, 'imageUrl', url);
+      this.uploadStatus.set('Card image uploaded.');
+    } catch (error) {
+      this.uploadStatus.set('Card image upload failed.');
+      console.error(error);
+    } finally {
+      this.cardUploadIndex.set(null);
+      input.value = '';
+    }
+  }
+
+  private syncFaqsToForm(faqs: FaqItem[]): void {
+    this.editorFaqs.set(faqs);
+    this.sectionForm.patchValue({ faqsJson: JSON.stringify(faqs, null, 2) }, { emitEvent: false });
+    this.previewSection.set(this.buildSectionFromForm(false));
+  }
+
+  addFaq(): void {
+    const faqs = [...this.editorFaqs(), { question: '', answer: '' }];
+    this.syncFaqsToForm(faqs);
+  }
+
+  updateFaq(index: number, field: keyof FaqItem, value: string): void {
+    const faqs = this.editorFaqs().map((faq, i) =>
+      i === index ? { ...faq, [field]: value } : faq,
+    );
+    this.syncFaqsToForm(faqs);
+  }
+
+  removeFaq(index: number): void {
+    const faqs = this.editorFaqs().filter((_, i) => i !== index);
+    this.syncFaqsToForm(faqs);
+  }
+
+  private syncGalleryToForm(gallery: string[]): void {
+    this.editorGallery.set(gallery);
+    this.sectionForm.patchValue({ galleryJson: JSON.stringify(gallery, null, 2) }, { emitEvent: false });
+    this.previewSection.set(this.buildSectionFromForm(false));
+  }
+
+  addGalleryImage(): void {
+    const gallery = [...this.editorGallery(), ''];
+    this.syncGalleryToForm(gallery);
+  }
+
+  updateGalleryImage(index: number, value: string): void {
+    const gallery = this.editorGallery().map((url, i) => (i === index ? value : url));
+    this.syncGalleryToForm(gallery);
+  }
+
+  removeGalleryImage(index: number): void {
+    const gallery = this.editorGallery().filter((_, i) => i !== index);
+    this.syncGalleryToForm(gallery);
+  }
+
+  async uploadGalleryImage(index: number, event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) return;
+    this.galleryUploadIndex.set(index);
+    this.uploadStatus.set('Uploading gallery image...');
+    try {
+      const url = await this.websiteData.uploadImage(file);
+      this.updateGalleryImage(index, url);
+      this.uploadStatus.set('Gallery image uploaded.');
+    } catch (error) {
+      this.uploadStatus.set('Gallery image upload failed.');
+      console.error(error);
+    } finally {
+      this.galleryUploadIndex.set(null);
+      input.value = '';
+    }
+  }
+
   moveSlide(index: number, direction: 'up' | 'down'): void {
     const slides = [...this.editorSlides()];
     if (direction === 'up' && index > 0) {
@@ -889,6 +1151,106 @@ export class Settings {
       slides[index + 1] = temp;
     }
     this.editorSlides.set(slides);
+    this.previewSection.set(this.buildSectionFromForm(false));
+  }
+
+  private createDefaultContactConfig(): ContactSectionConfig {
+    return {
+      viewStyle: 'split',
+      showMap: true,
+      mapTitle: 'Our Location',
+      mapAddress: 'Chennai, Tamil Nadu, India',
+      mapEmbedUrl: '',
+      fields: [
+        { id: 'name', label: 'Name', type: 'text', placeholder: 'Your name', required: true, readonly: false },
+        { id: 'email', label: 'Email', type: 'email', placeholder: 'you@example.com', required: true, readonly: false },
+        { id: 'message', label: 'Message', type: 'textarea', placeholder: 'Tell us about your project', required: true, readonly: false },
+      ],
+    };
+  }
+
+  private cloneContactConfig(config?: ContactSectionConfig): ContactSectionConfig {
+    if (!config) {
+      return this.createDefaultContactConfig();
+    }
+    return {
+      viewStyle: config.viewStyle || 'split',
+      showMap: config.showMap !== false,
+      mapTitle: config.mapTitle || 'Our Location',
+      mapAddress: config.mapAddress || '',
+      mapEmbedUrl: config.mapEmbedUrl || '',
+      fields: (config.fields ?? []).length
+        ? config.fields.map((f) => ({ ...f }))
+        : this.createDefaultContactConfig().fields,
+    };
+  }
+
+  updateContactConfigField<K extends keyof ContactSectionConfig>(
+    key: K,
+    value: ContactSectionConfig[K],
+  ): void {
+    this.editorContactConfig.set({
+      ...this.editorContactConfig(),
+      [key]: value,
+    });
+    this.previewSection.set(this.buildSectionFromForm(false));
+  }
+
+  addContactFormField(readonly = false): void {
+    const current = this.editorContactConfig();
+    const index = current.fields.length + 1;
+    const newField: ContactFormField = {
+      id: `field-${Date.now()}-${index}`,
+      label: readonly ? `Info Field ${index}` : `Field ${index}`,
+      type: readonly ? 'readonly' : 'text',
+      placeholder: readonly ? '' : 'Enter value...',
+      defaultValue: readonly ? 'Read-only details' : '',
+      required: false,
+      readonly,
+      options: '',
+    };
+    this.editorContactConfig.set({
+      ...current,
+      fields: [...current.fields, newField],
+    });
+    this.previewSection.set(this.buildSectionFromForm(false));
+  }
+
+  updateContactFormField(
+    index: number,
+    key: keyof ContactFormField,
+    value: string | boolean,
+  ): void {
+    const current = this.editorContactConfig();
+    const fields = current.fields.map((field, i) => {
+      if (i !== index) return field;
+      const updated = { ...field, [key]: value };
+      if (key === 'type' && value === 'readonly') {
+        updated.readonly = true;
+        updated.required = false;
+      } else if (key === 'readonly' && value === true) {
+        updated.required = false;
+      }
+      return updated;
+    });
+    this.editorContactConfig.set({ ...current, fields });
+    this.previewSection.set(this.buildSectionFromForm(false));
+  }
+
+  moveContactFormField(index: number, direction: 'up' | 'down'): void {
+    const current = this.editorContactConfig();
+    const fields = [...current.fields];
+    const targetIndex = direction === 'up' ? index - 1 : index + 1;
+    if (targetIndex < 0 || targetIndex >= fields.length) return;
+    [fields[index], fields[targetIndex]] = [fields[targetIndex], fields[index]];
+    this.editorContactConfig.set({ ...current, fields });
+    this.previewSection.set(this.buildSectionFromForm(false));
+  }
+
+  removeContactFormField(index: number): void {
+    const current = this.editorContactConfig();
+    const fields = current.fields.filter((_, i) => i !== index);
+    this.editorContactConfig.set({ ...current, fields });
     this.previewSection.set(this.buildSectionFromForm(false));
   }
 
@@ -1223,9 +1585,9 @@ export class Settings {
 
   private buildSectionFromForm(showErrors: boolean): WebsiteSection | null {
     const value = this.sectionForm.getRawValue();
-    const cards = this.parseJson<ContentCard[]>(value.cardsJson, []);
-    const faqs = this.parseJson<FaqItem[]>(value.faqsJson, []);
-    const gallery = this.parseJson<string[]>(value.galleryJson, []);
+    const cards = this.editorCards();
+    const faqs = this.editorFaqs();
+    const gallery = this.editorGallery().filter((url) => !!url && url.trim().length > 0);
 
     if (showErrors && (!Array.isArray(cards) || !Array.isArray(faqs) || !Array.isArray(gallery))) {
       this.status.set('Cards, FAQ, and Gallery fields must contain valid JSON arrays.');
@@ -1251,6 +1613,7 @@ export class Settings {
       order: value.order,
       bgTransparency: Number(value.bgTransparency) !== undefined ? Number(value.bgTransparency) : 22,
       slides: this.editorSlides(),
+      contactConfig: value.layoutType === 'contact' ? this.editorContactConfig() : undefined,
       cards,
       faqs,
       gallery,

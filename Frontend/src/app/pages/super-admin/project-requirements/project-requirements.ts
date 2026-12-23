@@ -130,6 +130,7 @@ export class ProjectRequirementsComponent implements OnInit {
 
       const combinedHaystack = [
         this.formatRefId(req.id),
+        req.title || '',
         req.fullName,
         req.emailAddress,
         req.phoneNumber,
@@ -283,11 +284,18 @@ export class ProjectRequirementsComponent implements OnInit {
       if (normalized.length > 0 && this.selectedId() === null) {
         this.selectedId.set(normalized[0].id);
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error('Failed to load project requirements:', err);
-      this.loadError.set(
-        'Could not load project requirements from the Dotnet API. Ensure Dysi.Api is running and migrations are applied.',
-      );
+      const status = err?.status;
+      if (status === 401 || status === 403) {
+        this.loadError.set(
+          `Access denied (HTTP ${status}). Please sign in with a Super Admin account.`,
+        );
+      } else {
+        this.loadError.set(
+          'Could not load project requirements from the Dotnet API. Ensure Dysi.Api is running and migrations are applied.',
+        );
+      }
     } finally {
       this.isLoading.set(false);
     }
@@ -433,6 +441,39 @@ export class ProjectRequirementsComponent implements OnInit {
     }
   }
 
+  async deleteRequirement(req: WebsiteProjectRequestResponse, event?: Event): Promise<void> {
+    event?.stopPropagation();
+    const title = this.getProjectTitle(req);
+    const confirmed = window.confirm(
+      `Delete project requirement ${this.formatRefId(req.id)} ("${title}") submitted by ${req.fullName}? This action cannot be undone.`,
+    );
+    if (!confirmed) return;
+
+    this.isUpdating.set(true);
+    try {
+      await firstValueFrom(this.projectRequestApi.delete(req.id));
+      const remaining = this.requirements().filter((item) => item.id !== req.id);
+      this.requirements.set(remaining);
+      this.selectedRowIds.update((ids) => ids.filter((id) => id !== req.id));
+
+      if (this.selectedId() === req.id) {
+        this.selectedId.set(remaining.length > 0 ? remaining[0].id : null);
+        this.showFullModal.set(false);
+      }
+
+      if (this.currentPage() > this.totalPages()) {
+        this.currentPage.set(this.totalPages());
+      }
+
+      this.showToast(`Deleted ${this.formatRefId(req.id)} ("${title}") successfully.`, 'success');
+    } catch (err) {
+      console.error('Failed to delete project requirement:', err);
+      this.showToast('Failed to delete project requirement. Please try again.', 'error');
+    } finally {
+      this.isUpdating.set(false);
+    }
+  }
+
   exportRequirementsCsv(): void {
     const chosenIds = this.selectedRowIds();
     const source =
@@ -504,6 +545,10 @@ export class ProjectRequirementsComponent implements OnInit {
   }
 
   getProjectTitle(req: WebsiteProjectRequestResponse): string {
+    const explicitTitle = (req.title || '').trim();
+    if (explicitTitle) {
+      return explicitTitle;
+    }
     const domain = (req.primaryDomain || '').trim();
     if (domain) {
       const cleaned = domain

@@ -7,6 +7,38 @@ import { defaultThemeSettings } from './website-data.service';
 export class ThemeService {
   readonly settings = signal<ThemeSettings>(defaultThemeSettings);
   readonly isDark = signal(false);
+  private readonly loadedFonts = new Set<string>();
+
+  private static readonly SYSTEM_FONTS = new Set([
+    'arial',
+    'helvetica',
+    'verdana',
+    'tahoma',
+    'trebuchet ms',
+    'georgia',
+    'times new roman',
+    'courier new',
+    'serif',
+    'sans-serif',
+    'monospace',
+    'system-ui',
+    '-apple-system',
+    'segoe ui',
+  ]);
+
+  loadGoogleFont(fontFamily: string | null | undefined): void {
+    if (!fontFamily || typeof document === 'undefined') return;
+    const primary = fontFamily.split(',')[0].replace(/['"]/g, '').trim();
+    if (!primary || primary.length < 2) return;
+    const key = primary.toLowerCase();
+    if (ThemeService.SYSTEM_FONTS.has(key) || this.loadedFonts.has(key)) return;
+
+    this.loadedFonts.add(key);
+    const link = document.createElement('link');
+    link.rel = 'stylesheet';
+    link.href = `https://fonts.googleapis.com/css2?family=${encodeURIComponent(primary)}:wght@300;400;500;600;700;800&display=swap`;
+    document.head.appendChild(link);
+  }
 
   applySettings(settings: ThemeSettings): void {
     const normalizedSettings: ThemeSettings = {
@@ -14,6 +46,7 @@ export class ThemeService {
       ...settings,
     };
 
+    this.loadGoogleFont(normalizedSettings.fontFamily);
     this.settings.set(normalizedSettings);
     const savedMode = localStorage.getItem('dysi-theme-mode') as ThemeSettings['themeMode'] | null;
     const mode = savedMode ?? normalizedSettings.themeMode;

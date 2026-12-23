@@ -8,8 +8,11 @@ import {
   AssignProjectResponse,
   CreateWebsiteProjectRequestDto,
   CreateWebsiteProjectRequestResponse,
+  DomainCheckResponse,
+  ProjectNameCheckResponse,
   ProjectRequestStatus,
   UpdateProjectStatusResponse,
+  UpdateWebsiteProjectRequestDto,
   WebsiteProjectCommentResponse,
   WebsiteProjectRequestResponse,
 } from '../models/website-project-request.models';
@@ -21,10 +24,26 @@ export class WebsiteProjectRequestService {
   private readonly http = inject(HttpClient);
   private readonly endpoint = `${environment.apiBaseUrl}/WebsiteProjectRequests`;
 
+  checkDomain(domain: string, excludeId?: number | null): Observable<DomainCheckResponse> {
+    const params: Record<string, string> = { domain };
+    if (excludeId != null && excludeId > 0) params['excludeId'] = String(excludeId);
+    return this.http.get<DomainCheckResponse>(`${this.endpoint}/check-domain`, { params });
+  }
+
+  checkProjectName(name: string, excludeId?: number | null): Observable<ProjectNameCheckResponse> {
+    const params: Record<string, string> = { name };
+    if (excludeId != null && excludeId > 0) params['excludeId'] = String(excludeId);
+    return this.http.get<ProjectNameCheckResponse>(`${this.endpoint}/check-project-name`, { params });
+  }
+
   create(
     payload: CreateWebsiteProjectRequestDto,
   ): Observable<CreateWebsiteProjectRequestResponse> {
     return this.http.post<CreateWebsiteProjectRequestResponse>(this.endpoint, payload);
+  }
+
+  getMine(): Observable<WebsiteProjectRequestResponse[]> {
+    return this.http.get<WebsiteProjectRequestResponse[]>(`${this.endpoint}/my`);
   }
 
   getAll(): Observable<WebsiteProjectRequestResponse[]> {
@@ -33,6 +52,17 @@ export class WebsiteProjectRequestService {
 
   getById(id: number): Observable<WebsiteProjectRequestResponse> {
     return this.http.get<WebsiteProjectRequestResponse>(`${this.endpoint}/${id}`);
+  }
+
+  update(
+    id: number,
+    payload: UpdateWebsiteProjectRequestDto,
+  ): Observable<WebsiteProjectRequestResponse> {
+    return this.http.put<WebsiteProjectRequestResponse>(`${this.endpoint}/${id}`, payload);
+  }
+
+  delete(id: number): Observable<void> {
+    return this.http.delete<void>(`${this.endpoint}/${id}`);
   }
 
   updateStatus(

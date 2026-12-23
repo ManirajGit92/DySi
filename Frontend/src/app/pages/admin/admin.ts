@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal, OnDestroy } from '@angular/core';
+import { Component, Input, OnInit, computed, inject, signal, OnDestroy } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { FormBuilder, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -9,6 +9,7 @@ import { BookingsAdminComponent } from './bookings-admin.component';
 import { BookingSettingsComponent } from './booking-settings.component';
 import { Product } from '../../core/models/product.models';
 import { Router } from '@angular/router';
+import { AuthService } from '../../core/services/auth.service';
 import { WebsiteDataService } from '../../core/services/website-data.service';
 import { firstValueFrom, Subscription } from 'rxjs';
 
@@ -54,10 +55,20 @@ interface CategoryPerformance {
   templateUrl: './admin.html',
   styleUrls: ['./admin.scss'],
 })
-export class AdminComponent implements OnDestroy {
+export class AdminComponent implements OnInit, OnDestroy {
+  @Input() tenantWebsiteId: number | null = null;
+  @Input() tenantSlug: string | null = null;
+  @Input() tenantBusinessName: string | null = null;
+
   private readonly fb = inject(FormBuilder);
   private readonly firestoreService = inject(FirestoreService);
   private readonly websiteData = inject(WebsiteDataService);
+  private readonly authService = inject(AuthService);
+
+  ngOnInit(): void {
+    this.websiteData.setActiveWebsiteId(this.tenantWebsiteId);
+    void this.authService.refreshCurrentUser();
+  }
 
   activeTab: string = 'settings';
   private readonly subscriptions = new Subscription();
@@ -70,7 +81,8 @@ export class AdminComponent implements OnDestroy {
       users: true,
       analytics: true,
       bookings: true,
-      'booking-settings': true
+      'booking-settings': true,
+      'feedback-questions': true
     } as Record<string, boolean>
   });
   isDarkTheme: boolean = false;

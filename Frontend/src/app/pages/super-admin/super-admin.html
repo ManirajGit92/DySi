@@ -45,6 +45,15 @@
             <i class="fa-solid fa-clipboard-list"></i>
             <span>Project Requirements</span>
           </button>
+          <button
+            type="button"
+            class="sa-switch-tab"
+            [class.active]="activePortalTab() === 'projects'"
+            (click)="activePortalTab.set('projects'); loadProjects()"
+          >
+            <i class="fa-solid fa-globe"></i>
+            <span>Projects ({{ projects().length }})</span>
+          </button>
         </div>
 
         <div class="sa-action-bar-right">
@@ -74,6 +83,187 @@
         [currentUserEmail]="(user$ | async)?.email || ''"
         [adminUsers]="adminsWithPermissions()"
       />
+    } @else if (activePortalTab() === 'projects') {
+      <!-- All Projects Table & Live Webpage Preview -->
+      <section class="sa-card">
+        <div class="sa-card-head">
+          <div class="sa-card-title">
+            <span class="title-icon"><i class="fa-solid fa-globe"></i></span>
+            <div>
+              <h2>All Customer Projects</h2>
+              <p>Click any project row to preview its live webpage directly below, or open its actual / DySi domain link.</p>
+            </div>
+          </div>
+
+          <div class="audit-controls">
+            <div class="sa-search-box" style="min-width: 240px;">
+              <i class="fa-solid fa-magnifying-glass"></i>
+              <input
+                type="search"
+                placeholder="Search user, project, or domain..."
+                [ngModel]="projectSearch()"
+                (ngModelChange)="projectSearch.set($event)"
+              />
+            </div>
+            <button type="button" class="sa-pill-btn sa-pill-btn--ghost" (click)="loadProjects()">
+              <i class="fa-solid fa-rotate"></i>
+              <span>Refresh</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="sa-table-wrap">
+          <table class="sa-table sa-projects-table">
+            <thead>
+              <tr>
+                <th>PROJECT ID</th>
+                <th>USERNAME</th>
+                <th>PROJECT NAME</th>
+                <th>ACTUAL DOMAIN</th>
+                <th>DYSI DOMAIN</th>
+                <th>CREATED DATE</th>
+                <th>LAST UPDATED</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (p of filteredProjects(); track p.websiteId) {
+                <tr
+                  class="sa-project-row"
+                  [class.is-selected]="selectedProject()?.websiteId === p.websiteId"
+                  (click)="selectProjectRow(p)"
+                >
+                  <td>
+                    <span class="sa-proj-ref">{{ formatProjectRef(p.projectId) }}</span>
+                  </td>
+                  <td>
+                    <div class="user-cell user-cell--compact">
+                      <span class="user-avatar-fallback user-avatar-fallback--sm">{{ getInitial(p.userName, p.userEmail) }}</span>
+                      <div class="user-info">
+                        <strong>{{ p.userName }}</strong>
+                        @if (p.userEmail) {
+                          <span>{{ p.userEmail }}</span>
+                        }
+                      </div>
+                    </div>
+                  </td>
+                  <td>
+                    <strong>{{ p.projectName }}</strong>
+                  </td>
+                  <td (click)="$event.stopPropagation()">
+                    @if (p.actualDomain) {
+                      <a
+                        class="sa-domain-link"
+                        [href]="formatExternalDomainUrl(p.actualDomain)"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        <i class="fa-solid fa-arrow-up-right-from-square"></i>
+                        <span>{{ p.actualDomain }}</span>
+                      </a>
+                    } @else {
+                      <span class="date-cell">—</span>
+                    }
+                  </td>
+                  <td (click)="$event.stopPropagation()">
+                    @if (p.dysiSlug) {
+                      <a
+                        class="sa-domain-link sa-domain-link--dysi"
+                        [routerLink]="['/', p.dysiSlug]"
+                        target="_blank"
+                      >
+                        <i class="fa-solid fa-globe"></i>
+                        <span>{{ siteOrigin }}/{{ p.dysiSlug }}</span>
+                      </a>
+                    } @else {
+                      <span class="date-cell">Not assigned</span>
+                    }
+                  </td>
+                  <td>
+                    <span class="date-cell">{{ p.createdAt ? (p.createdAt | date:'medium') : '—' }}</span>
+                  </td>
+                  <td>
+                    <span class="date-cell">{{ p.updatedAt ? (p.updatedAt | date:'medium') : '—' }}</span>
+                  </td>
+                </tr>
+              } @empty {
+                <tr>
+                  <td colspan="7" class="empty-cell">No projects found.</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Live Webpage Preview Card -->
+      <section class="sa-card sa-preview-card">
+        <div class="sa-card-head">
+          <div class="sa-card-title">
+            <span class="title-icon"><i class="fa-regular fa-window-maximize"></i></span>
+            <div>
+              <h2>
+                Webpage Preview
+                @if (selectedProject(); as sp) {
+                  <span> — {{ sp.projectName }}</span>
+                }
+              </h2>
+              <p>
+                @if (selectedProject()?.dysiSlug) {
+                  Live preview of <strong>{{ siteOrigin }}/{{ selectedProject().dysiSlug }}</strong>
+                } @else {
+                  Select a project with a DySi domain slug from the list above to preview its live webpage.
+                }
+              </p>
+            </div>
+          </div>
+
+          @if (selectedProject()?.dysiSlug; as slug) {
+            <div class="audit-controls">
+              <div class="sa-device-toggle">
+                <button type="button" [class.active]="previewDevice() === 'desktop'" (click)="previewDevice.set('desktop')">
+                  <i class="fa-solid fa-desktop"></i> Desktop
+                </button>
+                <button type="button" [class.active]="previewDevice() === 'mobile'" (click)="previewDevice.set('mobile')">
+                  <i class="fa-solid fa-mobile-screen"></i> Mobile
+                </button>
+              </div>
+              <button type="button" class="sa-pill-btn sa-pill-btn--ghost" (click)="refreshProjectPreview()">
+                <i class="fa-solid fa-rotate"></i>
+                <span>Reload</span>
+              </button>
+              <a class="sa-pill-btn sa-pill-btn--ghost" [routerLink]="['/', slug, 'admin']" target="_blank">
+                <i class="fa-solid fa-sliders"></i>
+                <span>Open Admin</span>
+              </a>
+              <a class="sa-pill-btn sa-pill-btn--primary" [routerLink]="['/', slug]" target="_blank">
+                <i class="fa-solid fa-arrow-up-right-from-square"></i>
+                <span>Open Webpage</span>
+              </a>
+            </div>
+          }
+        </div>
+
+        @if (selectedPreviewUrl(); as previewUrl) {
+          <div class="sa-preview-stage" [class.sa-preview-stage--mobile]="previewDevice() === 'mobile'">
+            <div class="sa-browser-bar">
+              <span class="dot dot--red"></span>
+              <span class="dot dot--amber"></span>
+              <span class="dot dot--green"></span>
+              <span class="sa-browser-url">{{ siteOrigin }}/{{ selectedProject()?.dysiSlug }}</span>
+            </div>
+            <iframe
+              class="sa-preview-iframe"
+              [src]="previewUrl"
+              title="Customer Website Live Preview"
+            ></iframe>
+          </div>
+        } @else {
+          <div class="sa-preview-empty">
+            <i class="fa-regular fa-window-maximize"></i>
+            <p>Click any project row with a DySi domain link above to view its live webpage here.</p>
+          </div>
+        }
+      </section>
     } @else {
     <!-- 4 KPI Sparkline Cards -->
     <section class="sa-kpi-grid">
@@ -197,6 +387,7 @@
               <th class="text-center">ADMIN ACCESS</th>
               <th class="text-center">SUPER ADMIN</th>
               <th class="text-center">SYSTEM ACCESS</th>
+              <th class="text-center">ACTION</th>
             </tr>
           </thead>
           <tbody>
@@ -224,7 +415,7 @@
                 </td>
                 <td>
                   <span class="date-cell">
-                    {{ u.lastLogin?.seconds ? (u.lastLogin.seconds * 1000 | date:'medium') : 'Never' }}
+                    {{ u.lastLogin ? (u.lastLogin | date:'medium') : 'Never' }}
                   </span>
                 </td>
                 <td class="text-center">
@@ -253,19 +444,32 @@
                   <button
                     type="button"
                     class="access-pill-btn"
-                    [class.access-pill-btn--allow]="u.isRestricted"
-                    [class.access-pill-btn--restrict]="!u.isRestricted"
+                    [class.access-pill-btn--allow]="!u.isRestricted"
+                    [class.access-pill-btn--restrict]="u.isRestricted"
                     [disabled]="u.email === 'manirajmca.ac@gmail.com'"
+                    [title]="u.isRestricted ? 'User is restricted. Click to allow access.' : 'Access is allowed. Click to restrict user.'"
                     (click)="toggleAccess(u)"
                   >
-                    <i class="fa-solid" [class.fa-check]="u.isRestricted" [class.fa-user-slash]="!u.isRestricted"></i>
-                    <span>{{ u.isRestricted ? 'Allow' : 'Restrict' }}</span>
+                    <i class="fa-solid" [class.fa-check]="!u.isRestricted" [class.fa-user-slash]="u.isRestricted"></i>
+                    <span>{{ u.isRestricted ? 'Restricted' : 'Allowed' }}</span>
+                  </button>
+                </td>
+                <td class="text-center">
+                  <button
+                    type="button"
+                    class="sa-delete-btn"
+                    [disabled]="u.email === 'manirajmca.ac@gmail.com'"
+                    title="Delete user"
+                    [attr.aria-label]="'Delete ' + u.email"
+                    (click)="deleteUser(u)"
+                  >
+                    <i class="fa-regular fa-trash-can"></i>
                   </button>
                 </td>
               </tr>
             } @empty {
               <tr>
-                <td colspan="6" class="empty-cell">No users found matching your search.</td>
+                <td colspan="7" class="empty-cell">No users found matching your search.</td>
               </tr>
             }
           </tbody>
@@ -333,7 +537,7 @@
               }
             } @empty {
               <tr>
-                <td colspan="8" class="empty-cell">No administrators found to manage.</td>
+                <td colspan="8" class="empty-cell">No users found to manage.</td>
               </tr>
             }
           </tbody>
@@ -362,6 +566,10 @@
             <i class="fa-solid fa-download"></i>
             <span>Export Log</span>
           </button>
+          <button type="button" class="sa-pill-btn sa-pill-btn--danger" [disabled]="logs().length === 0" (click)="clearAllAuditLogs()">
+            <i class="fa-regular fa-trash-can"></i>
+            <span>Clear All</span>
+          </button>
         </div>
       </div>
 
@@ -373,6 +581,7 @@
               <th>PERFORMED BY</th>
               <th>ACTION</th>
               <th>TARGET ACCOUNT</th>
+              <th class="text-center">DELETE</th>
             </tr>
           </thead>
           <tbody>
@@ -380,7 +589,7 @@
               <tr>
                 <td>
                   <span class="date-cell">
-                    {{ log.timestamp?.seconds ? (log.timestamp.seconds * 1000 | date:'medium') : 'Just now' }}
+                    {{ log.timestamp ? (log.timestamp | date:'medium') : 'Just now' }}
                   </span>
                 </td>
                 <td>
@@ -397,10 +606,21 @@
                 <td>
                   <strong>{{ log.email }}</strong>
                 </td>
+                <td class="text-center">
+                  <button
+                    type="button"
+                    class="sa-delete-btn"
+                    title="Delete log entry"
+                    aria-label="Delete audit log entry"
+                    (click)="deleteAuditLog(log)"
+                  >
+                    <i class="fa-regular fa-trash-can"></i>
+                  </button>
+                </td>
               </tr>
             } @empty {
               <tr>
-                <td colspan="4" class="empty-cell">No security logs recorded yet.</td>
+                <td colspan="5" class="empty-cell">No security logs recorded yet.</td>
               </tr>
             }
           </tbody>

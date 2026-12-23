@@ -23,6 +23,7 @@ export class HeaderComponent {
   @Input() headerSettings: HeaderSettings | null = null;
   @Input() isAdmin = false;
   @Input() isSuperAdmin = false;
+  @Input() adminRoute = '/official/admin';
   @Output() sectionSelected = new EventEmitter<string>();
   @Output() themeToggled = new EventEmitter<void>();
 

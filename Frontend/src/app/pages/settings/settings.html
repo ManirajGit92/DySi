@@ -119,10 +119,21 @@
             <span>Super Admin Portal</span>
           </button>
           }
+          @if (tenantSlug) {
+          <button type="button" class="sidebar-quick-btn sidebar-quick-btn--web" (click)="viewLiveSite()">
+            <i class="fa-solid fa-globe"></i>
+            <span>View My Webpage</span>
+          </button>
+          <button type="button" class="sidebar-quick-btn sidebar-quick-btn--web" (click)="viewOfficialSite()">
+            <i class="fa-solid fa-arrow-up-right-from-square"></i>
+            <span>View Official DySi</span>
+          </button>
+          } @else {
           <button type="button" class="sidebar-quick-btn sidebar-quick-btn--web" (click)="viewLiveSite()">
             <i class="fa-solid fa-arrow-up-right-from-square"></i>
             <span>View Webpage</span>
           </button>
+          }
         </div>
       </div>
 
@@ -373,12 +384,215 @@
             </div>
             }
 
-            <!-- Collapsible Advanced Styling, CTA & JSON Data -->
+            @if (sectionForm.value.layoutType === 'contact') {
+            <div class="field-wide advanced-drawer contact-config-drawer">
+              <button type="button" class="advanced-toggle-btn" (click)="showContactConfigSection.set(!showContactConfigSection())">
+                <span>
+                  <i class="fa-solid fa-address-book"></i>
+                  Contact Us View, Map Location &amp; Form Fields ({{ editorContactConfig().fields.length }})
+                </span>
+                <i class="fa-solid" [class.fa-chevron-down]="!showContactConfigSection()" [class.fa-chevron-up]="showContactConfigSection()"></i>
+              </button>
+
+              @if (showContactConfigSection()) {
+              <div class="advanced-body structured-editor-body">
+                <div class="form-grid-2">
+                  <div class="field-group field-wide">
+                    <label><i class="fa-solid fa-table-columns"></i> Contact Us Page View</label>
+                    <select
+                      [value]="editorContactConfig().viewStyle"
+                      (change)="updateContactConfigField('viewStyle', $any($event.target).value)"
+                    >
+                      <option value="split">Split View (Info &amp; Map Left, Form Right)</option>
+                      <option value="stacked">Stacked View (Info &amp; Form Top, Full-Width Map Bottom)</option>
+                      <option value="centered">Centered View (Centered Form Top, Info &amp; Map Below)</option>
+                      <option value="cards-top">Cards Top View (Info Cards Grid Top, Map &amp; Form Below)</option>
+                    </select>
+                  </div>
+
+                  <div class="field-group field-wide contact-map-toggle-row">
+                    <label class="checkbox-inline">
+                      <input
+                        type="checkbox"
+                        [checked]="editorContactConfig().showMap"
+                        (change)="updateContactConfigField('showMap', $any($event.target).checked)"
+                      />
+                      <span>Show Map Location on Contact Us Page</span>
+                    </label>
+                  </div>
+
+                  @if (editorContactConfig().showMap) {
+                  <div class="field-group">
+                    <label><i class="fa-solid fa-map-pin"></i> Map Title</label>
+                    <input
+                      [value]="editorContactConfig().mapTitle || ''"
+                      (input)="updateContactConfigField('mapTitle', $any($event.target).value)"
+                      placeholder="e.g. Visit Our Office"
+                    />
+                  </div>
+                  <div class="field-group">
+                    <label><i class="fa-solid fa-location-dot"></i> Map Location / Address</label>
+                    <input
+                      [value]="editorContactConfig().mapAddress || ''"
+                      (input)="updateContactConfigField('mapAddress', $any($event.target).value)"
+                      placeholder="e.g. 123 Anna Salai, Chennai, India"
+                    />
+                  </div>
+                  <div class="field-group field-wide">
+                    <label><i class="fa-solid fa-link"></i> Custom Google Maps Embed URL (optional)</label>
+                    <input
+                      [value]="editorContactConfig().mapEmbedUrl || ''"
+                      (input)="updateContactConfigField('mapEmbedUrl', $any($event.target).value)"
+                      placeholder="https://www.google.com/maps/embed?pb=... (leave blank to auto-map from Address)"
+                    />
+                    @if ((editorContactConfig().mapEmbedUrl || '').includes('maps.app.goo.gl') || (editorContactConfig().mapEmbedUrl || '').includes('goo.gl/maps')) {
+                    <small class="structured-hint">
+                      Short share links (maps.app.goo.gl) cannot be embedded directly in an iframe. Your Map Location / Address will be embedded on the map, and this link will appear as an "Open in Maps" button — or paste the Embed URL from Google Maps → Share → Embed a map.
+                    </small>
+                    }
+                  </div>
+                  }
+                </div>
+
+                <div class="structured-toolbar contact-fields-toolbar">
+                  <span class="structured-hint">Customize form fields, add read-only info fields, or remove fields.</span>
+                  <div class="contact-field-actions">
+                    <button type="button" class="dysi-btn dysi-btn--outline dysi-btn--sm" (click)="addContactFormField(false)">
+                      <i class="fa-solid fa-plus"></i>
+                      Add Field
+                    </button>
+                    <button type="button" class="dysi-btn dysi-btn--outline dysi-btn--sm" (click)="addContactFormField(true)">
+                      <i class="fa-solid fa-lock"></i>
+                      Add Read-Only Field
+                    </button>
+                  </div>
+                </div>
+
+                @if (editorContactConfig().fields.length === 0) {
+                <p class="structured-empty">No form fields configured. Click "Add Field" to create one.</p>
+                } @else {
+                <div class="structured-items-list">
+                  @for (field of editorContactConfig().fields; track field.id; let i = $index) {
+                  <div class="structured-item-card">
+                    <div class="structured-item-head">
+                      <strong>
+                        Field #{{ i + 1 }}: {{ field.label || 'Untitled' }}
+                        @if (field.readonly || field.type === 'readonly') {
+                        <span class="readonly-tag">Read-Only</span>
+                        }
+                      </strong>
+                      <div class="slide-actions-btns">
+                        <button type="button" class="icon-mini-btn" title="Move Up" [disabled]="i === 0" (click)="moveContactFormField(i, 'up')">
+                          <i class="fa-solid fa-arrow-up"></i>
+                        </button>
+                        <button type="button" class="icon-mini-btn" title="Move Down" [disabled]="i === editorContactConfig().fields.length - 1" (click)="moveContactFormField(i, 'down')">
+                          <i class="fa-solid fa-arrow-down"></i>
+                        </button>
+                        <button type="button" class="row-icon-btn row-icon-btn--delete" title="Remove field" (click)="removeContactFormField(i)">
+                          <i class="fa-solid fa-trash-can"></i>
+                        </button>
+                      </div>
+                    </div>
+
+                    <div class="form-grid-2">
+                      <div class="field-group">
+                        <label>Field Label</label>
+                        <input
+                          [value]="field.label"
+                          (input)="updateContactFormField(i, 'label', $any($event.target).value)"
+                          placeholder="e.g. Phone Number"
+                        />
+                      </div>
+                      <div class="field-group">
+                        <label>Field Type</label>
+                        <select
+                          [value]="field.type"
+                          (change)="updateContactFormField(i, 'type', $any($event.target).value)"
+                        >
+                          <option value="text">Text</option>
+                          <option value="email">Email</option>
+                          <option value="tel">Phone</option>
+                          <option value="textarea">Message / Textarea</option>
+                          <option value="select">Dropdown (Select)</option>
+                          <option value="readonly">Read-Only Field</option>
+                        </select>
+                      </div>
+
+                      @if (field.readonly || field.type === 'readonly') {
+                      <div class="field-group field-wide">
+                        <label>Read-Only Value</label>
+                        <input
+                          [value]="field.defaultValue || ''"
+                          (input)="updateContactFormField(i, 'defaultValue', $any($event.target).value)"
+                          placeholder="Value displayed to visitors (cannot be edited)"
+                        />
+                      </div>
+                      } @else {
+                      <div class="field-group">
+                        <label>Placeholder</label>
+                        <input
+                          [value]="field.placeholder || ''"
+                          (input)="updateContactFormField(i, 'placeholder', $any($event.target).value)"
+                          placeholder="e.g. Enter your phone..."
+                        />
+                      </div>
+                      <div class="field-group">
+                        <label>Default Value (optional)</label>
+                        <input
+                          [value]="field.defaultValue || ''"
+                          (input)="updateContactFormField(i, 'defaultValue', $any($event.target).value)"
+                          placeholder="Pre-filled value"
+                        />
+                      </div>
+                      }
+
+                      @if (field.type === 'select') {
+                      <div class="field-group field-wide">
+                        <label>Dropdown Options (comma-separated)</label>
+                        <input
+                          [value]="field.options || ''"
+                          (input)="updateContactFormField(i, 'options', $any($event.target).value)"
+                          placeholder="e.g. Website Design, E-Commerce, Support"
+                        />
+                      </div>
+                      }
+
+                      <div class="field-group field-wide field-flags-row">
+                        <label class="checkbox-inline">
+                          <input
+                            type="checkbox"
+                            [checked]="!!field.readonly || field.type === 'readonly'"
+                            [disabled]="field.type === 'readonly'"
+                            (change)="updateContactFormField(i, 'readonly', $any($event.target).checked)"
+                          />
+                          <span>Read-Only</span>
+                        </label>
+                        <label class="checkbox-inline">
+                          <input
+                            type="checkbox"
+                            [checked]="!!field.required"
+                            [disabled]="!!field.readonly || field.type === 'readonly'"
+                            (change)="updateContactFormField(i, 'required', $any($event.target).checked)"
+                          />
+                          <span>Required</span>
+                        </label>
+                      </div>
+                    </div>
+                  </div>
+                  }
+                </div>
+                }
+              </div>
+              }
+            </div>
+            }
+
+            <!-- Collapsible Styling & CTA -->
             <div class="field-wide advanced-drawer">
               <button type="button" class="advanced-toggle-btn" (click)="showAdvancedFields.set(!showAdvancedFields())">
                 <span>
                   <i class="fa-solid fa-sliders"></i>
-                  Button, Colors, Typography &amp; Structured JSON Data
+                  Button, Colors &amp; Typography
                 </span>
                 <i class="fa-solid" [class.fa-chevron-down]="!showAdvancedFields()" [class.fa-chevron-up]="showAdvancedFields()"></i>
               </button>
@@ -409,18 +623,183 @@
                   <label><i class="fa-solid fa-text-height"></i> Font Size</label>
                   <input formControlName="fontSize" />
                 </div>
-                <div class="field-group field-wide">
-                  <label><i class="fa-solid fa-code"></i> Cards JSON</label>
-                  <textarea rows="6" formControlName="cardsJson" class="code-textarea"></textarea>
+              </div>
+              }
+            </div>
+
+            <!-- Collapsible Cards Editor -->
+            <div class="field-wide advanced-drawer">
+              <button type="button" class="advanced-toggle-btn" (click)="showCardsSection.set(!showCardsSection())">
+                <span>
+                  <i class="fa-solid fa-grip"></i>
+                  Cards ({{ editorCards().length }})
+                </span>
+                <i class="fa-solid" [class.fa-chevron-down]="!showCardsSection()" [class.fa-chevron-up]="showCardsSection()"></i>
+              </button>
+
+              @if (showCardsSection()) {
+              <div class="advanced-body structured-editor-body">
+                <div class="structured-toolbar">
+                  <span class="structured-hint">Add and customize cards for this section.</span>
+                  <button type="button" class="dysi-btn dysi-btn--outline dysi-btn--sm" (click)="addCard()">
+                    <i class="fa-solid fa-plus"></i>
+                    Add Card
+                  </button>
                 </div>
-                <div class="field-group field-wide">
-                  <label><i class="fa-solid fa-circle-question"></i> FAQ JSON</label>
-                  <textarea rows="4" formControlName="faqsJson" class="code-textarea"></textarea>
+
+                @if (editorCards().length === 0) {
+                <p class="structured-empty">No cards added yet. Click "Add Card" to create one.</p>
+                } @else {
+                <div class="structured-items-list">
+                  @for (card of editorCards(); track $index; let i = $index) {
+                  <div class="structured-item-card">
+                    <div class="structured-item-head">
+                      <strong>Card #{{ i + 1 }}</strong>
+                      <button type="button" class="row-icon-btn row-icon-btn--delete" title="Remove card" (click)="removeCard(i)">
+                        <i class="fa-solid fa-trash-can"></i>
+                      </button>
+                    </div>
+                    <div class="form-grid-2">
+                      <div class="field-group">
+                        <label>Title</label>
+                        <input [value]="card.title" (input)="updateCard(i, 'title', $any($event.target).value)" placeholder="Card title" />
+                      </div>
+                      <div class="field-group">
+                        <label>Subtitle</label>
+                        <input [value]="card.subtitle || ''" (input)="updateCard(i, 'subtitle', $any($event.target).value)" placeholder="Card subtitle" />
+                      </div>
+                      <div class="field-group field-wide">
+                        <label>Details</label>
+                        <textarea rows="2" [value]="card.description" (input)="updateCard(i, 'description', $any($event.target).value)" placeholder="Card details or description"></textarea>
+                      </div>
+                      <div class="field-group">
+                        <label>Image URL</label>
+                        <div class="inline-upload-row">
+                          <input [value]="card.imageUrl || ''" (input)="updateCard(i, 'imageUrl', $any($event.target).value)" placeholder="https://... or upload" />
+                          <label class="upload-pill-btn" title="Upload image from local">
+                            <i class="fa-solid" [class.fa-spinner]="cardUploadIndex() === i" [class.fa-spin]="cardUploadIndex() === i" [class.fa-upload]="cardUploadIndex() !== i"></i>
+                            <input type="file" accept="image/*" hidden (change)="uploadCardImage(i, $event)" />
+                          </label>
+                        </div>
+                      </div>
+                      <div class="field-group">
+                        <label>Link</label>
+                        <input [value]="card.link || ''" (input)="updateCard(i, 'link', $any($event.target).value)" placeholder="/services or https://..." />
+                      </div>
+                      <div class="field-group field-wide">
+                        <label>Icon Class (optional)</label>
+                        <input [value]="card.icon || ''" (input)="updateCard(i, 'icon', $any($event.target).value)" placeholder="e.g. fa-solid fa-star" />
+                      </div>
+                    </div>
+                  </div>
+                  }
                 </div>
-                <div class="field-group field-wide">
-                  <label><i class="fa-regular fa-images"></i> Gallery JSON</label>
-                  <textarea rows="3" formControlName="galleryJson" class="code-textarea"></textarea>
+                }
+              </div>
+              }
+            </div>
+
+            <!-- Collapsible FAQ Editor -->
+            <div class="field-wide advanced-drawer">
+              <button type="button" class="advanced-toggle-btn" (click)="showFaqsSection.set(!showFaqsSection())">
+                <span>
+                  <i class="fa-solid fa-circle-question"></i>
+                  FAQ ({{ editorFaqs().length }})
+                </span>
+                <i class="fa-solid" [class.fa-chevron-down]="!showFaqsSection()" [class.fa-chevron-up]="showFaqsSection()"></i>
+              </button>
+
+              @if (showFaqsSection()) {
+              <div class="advanced-body structured-editor-body">
+                <div class="structured-toolbar">
+                  <span class="structured-hint">Add questions and answers for the FAQ section.</span>
+                  <button type="button" class="dysi-btn dysi-btn--outline dysi-btn--sm" (click)="addFaq()">
+                    <i class="fa-solid fa-plus"></i>
+                    Add FAQ
+                  </button>
                 </div>
+
+                @if (editorFaqs().length === 0) {
+                <p class="structured-empty">No FAQ items added yet. Click "Add FAQ" to create one.</p>
+                } @else {
+                <div class="structured-items-list">
+                  @for (faq of editorFaqs(); track $index; let i = $index) {
+                  <div class="structured-item-card">
+                    <div class="structured-item-head">
+                      <strong>FAQ #{{ i + 1 }}</strong>
+                      <button type="button" class="row-icon-btn row-icon-btn--delete" title="Remove FAQ" (click)="removeFaq(i)">
+                        <i class="fa-solid fa-trash-can"></i>
+                      </button>
+                    </div>
+                    <div class="form-grid-2">
+                      <div class="field-group field-wide">
+                        <label>Question</label>
+                        <input [value]="faq.question" (input)="updateFaq(i, 'question', $any($event.target).value)" placeholder="Enter question..." />
+                      </div>
+                      <div class="field-group field-wide">
+                        <label>Answer</label>
+                        <textarea rows="3" [value]="faq.answer" (input)="updateFaq(i, 'answer', $any($event.target).value)" placeholder="Enter answer..."></textarea>
+                      </div>
+                    </div>
+                  </div>
+                  }
+                </div>
+                }
+              </div>
+              }
+            </div>
+
+            <!-- Collapsible Image Gallery Editor -->
+            <div class="field-wide advanced-drawer">
+              <button type="button" class="advanced-toggle-btn" (click)="showGallerySection.set(!showGallerySection())">
+                <span>
+                  <i class="fa-regular fa-images"></i>
+                  Image Gallery ({{ editorGallery().length }})
+                </span>
+                <i class="fa-solid" [class.fa-chevron-down]="!showGallerySection()" [class.fa-chevron-up]="showGallerySection()"></i>
+              </button>
+
+              @if (showGallerySection()) {
+              <div class="advanced-body structured-editor-body">
+                <div class="structured-toolbar">
+                  <span class="structured-hint">Add images by URL or upload from your device.</span>
+                  <button type="button" class="dysi-btn dysi-btn--outline dysi-btn--sm" (click)="addGalleryImage()">
+                    <i class="fa-solid fa-plus"></i>
+                    Add Image
+                  </button>
+                </div>
+
+                @if (editorGallery().length === 0) {
+                <p class="structured-empty">No gallery images added yet. Click "Add Image" to add one.</p>
+                } @else {
+                <div class="structured-items-list">
+                  @for (imgUrl of editorGallery(); track $index; let i = $index) {
+                  <div class="structured-item-card gallery-item-row">
+                    @if (imgUrl) {
+                    <img class="gallery-thumb-preview" [src]="imgUrl" alt="Gallery preview" />
+                    } @else {
+                    <div class="gallery-thumb-placeholder">
+                      <i class="fa-regular fa-image"></i>
+                    </div>
+                    }
+                    <div class="gallery-item-controls">
+                      <label>Image #{{ i + 1 }} URL</label>
+                      <div class="inline-upload-row">
+                        <input [value]="imgUrl" (input)="updateGalleryImage(i, $any($event.target).value)" placeholder="Paste image URL or upload from local..." />
+                        <label class="upload-pill-btn" title="Upload image from local">
+                          <i class="fa-solid" [class.fa-spinner]="galleryUploadIndex() === i" [class.fa-spin]="galleryUploadIndex() === i" [class.fa-upload]="galleryUploadIndex() !== i"></i>
+                          <span>Upload</span>
+                          <input type="file" accept="image/*" hidden (change)="uploadGalleryImage(i, $event)" />
+                        </label>
+                        <button type="button" class="row-icon-btn row-icon-btn--delete" title="Remove image" (click)="removeGalleryImage(i)">
+                          <i class="fa-solid fa-trash-can"></i>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                  }
+                </div>
+                }
               </div>
               }
             </div>
@@ -666,7 +1045,7 @@
 
       <!-- THEME TAB -->
       @if (activeTab() === 'theme') {
-      <form class="dysi-card editor-card" [formGroup]="themeForm" (ngSubmit)="saveTheme()">
+      <form class="dysi-card editor-card" [formGroup]="themeForm" (ngSubmit)="saveTheme()" [style.font-family]="livePreviewFont()">
         <div class="card-header">
           <div class="card-header-title">
             <span class="card-icon"><i class="fa-solid fa-palette"></i></span>
@@ -676,6 +1055,14 @@
             <i class="fa-regular fa-floppy-disk"></i>
             <span>Save Theme</span>
           </button>
+        </div>
+
+        <div class="theme-live-font-banner" [style.font-family]="livePreviewFont()">
+          <div class="theme-live-font-meta">
+            <span class="live-font-pill"><i class="fa-solid fa-font"></i> Live Font Preview: {{ livePreviewFont() }}</span>
+            <h3>Your Vision. Our Development. Your Website.</h3>
+            <p>The quick brown fox jumps over the lazy dog — 0123456789. Changes here update live as you select or type a font.</p>
+          </div>
         </div>
         <div class="form-grid-2">
           <div class="field-group">
@@ -709,7 +1096,53 @@
               <i class="fa-solid fa-chevron-down select-chevron"></i>
             </div>
           </div>
-          <div class="field-group"><label>Font Family</label><input formControlName="fontFamily" /></div>
+          <div class="field-group font-combobox-wrap" (click)="$event.stopPropagation()">
+            <label>Font Family <small style="font-weight: 500; color: #64748b;">(Select or type any font)</small></label>
+            <div class="font-combobox-input-row">
+              <input
+                type="text"
+                formControlName="fontFamily"
+                placeholder="Search or type any font name (e.g. Poppins, Lora)..."
+                autocomplete="off"
+                (focus)="openThemeFontDropdown($event)"
+                (input)="onThemeFontInput($event)"
+              />
+              <button
+                type="button"
+                class="font-combobox-toggle"
+                aria-label="Toggle font dropdown"
+                (click)="isThemeFontDropdownOpen() ? isThemeFontDropdownOpen.set(false) : openThemeFontDropdown($event)"
+              >
+                <i class="fa-solid fa-chevron-down"></i>
+              </button>
+            </div>
+            @if (isThemeFontDropdownOpen()) {
+              <div class="font-combobox-menu" role="listbox">
+                @if (themeFontFilter().trim() && filteredFamousFonts().length === 0) {
+                  <button
+                    type="button"
+                    class="font-combobox-option font-combobox-option--custom"
+                    (click)="selectThemeFont(themeFontFilter().trim(), $event)"
+                  >
+                    <span>Use custom font: <strong>"{{ themeFontFilter().trim() }}"</strong></span>
+                    <small>Google / System Font</small>
+                  </button>
+                }
+                @for (font of filteredFamousFonts(); track font.name) {
+                  <button
+                    type="button"
+                    class="font-combobox-option"
+                    [class.is-active]="themeForm.controls.fontFamily.value.toLowerCase() === font.name.toLowerCase()"
+                    [style.font-family]="font.name"
+                    (click)="selectThemeFont(font.name, $event)"
+                  >
+                    <span>{{ font.name }}</span>
+                    <small>{{ font.category }}</small>
+                  </button>
+                }
+              </div>
+            }
+          </div>
           <div class="field-group"><label>Font Size</label><input formControlName="fontSize" /></div>
           <div class="field-group"><label>Font Weight</label><input formControlName="fontWeight" /></div>
           <div class="field-group"><label>Letter Spacing</label><input formControlName="letterSpacing" /></div>
