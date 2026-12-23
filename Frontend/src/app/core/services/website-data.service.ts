@@ -24,6 +24,7 @@ import {
   FooterSettings,
   HeaderSettings,
   HeroSlide,
+  MenuDropdownItem,
   MenuItem,
   ThemeSettings,
   WebsiteSection,
@@ -224,27 +225,56 @@ export class WebsiteDataService {
     return this.authService.currentUser?.isSuperAdmin ? `${prefix}globalScope=true` : '';
   }
 
-  readonly allMenus$: Observable<MenuItem[]> = this.cmsRefreshSubject.pipe(
-    switchMap(() =>
-      this.http.get<any[]>(`${this.cmsBaseUrl}/menus?includeHidden=true${this.getCmsReadQuery('&')}`).pipe(
-        map((items) =>
-          items.length
-            ? items.map((m) => ({
-                id: String(m.id),
-                ownerUid: m.ownerFirebaseUid ?? undefined,
-                title: m.title,
-                routeKey: m.routeKey,
-                sectionId: m.sectionKey,
-                order: m.sortOrder,
-                isVisible: m.isVisible,
-              }))
-            : this.menusModifiedInSession
-              ? []
-              : defaultMenus,
+  readonly allMenus$: Observable<MenuItem[]> = combineLatest([
+    this.cmsRefreshSubject.pipe(
+      switchMap(() =>
+        this.http.get<any[]>(`${this.cmsBaseUrl}/menus?includeHidden=true${this.getCmsReadQuery('&')}`).pipe(
+          map((items): MenuItem[] =>
+            items.length
+              ? items.map((m): MenuItem => ({
+                  id: String(m.id),
+                  ownerUid: m.ownerFirebaseUid ?? undefined,
+                  title: m.title,
+                  routeKey: m.routeKey,
+                  sectionId: m.sectionKey,
+                  order: m.sortOrder,
+                  isVisible: m.isVisible,
+                }))
+              : this.menusModifiedInSession
+                ? []
+                : defaultMenus,
+          ),
+          catchError(() => of(this.menusModifiedInSession ? [] : defaultMenus)),
         ),
-        catchError(() => of(this.menusModifiedInSession ? [] : defaultMenus)),
       ),
     ),
+    this.cmsRefreshSubject.pipe(
+      switchMap(() =>
+        this.http.get<any>(`${this.cmsBaseUrl}/settings${this.getCmsReadQuery('?')}`).pipe(
+          catchError(() => of(null)),
+        ),
+      ),
+    ),
+  ]).pipe(
+    map(([menus, cmsSettings]) => {
+      const parsedHeader = this.safeParseJson<Partial<HeaderSettings>>(
+        cmsSettings?.headerSettingsJson,
+        {},
+      );
+      const dropdowns = parsedHeader?.menuDropdowns || {};
+      const fullRoutes = parsedHeader?.menuRoutes || {};
+      return menus.map((item) => {
+        const key = (item.id || item.sectionId || item.title || '').toLowerCase();
+        const sectionKey = (item.sectionId || '').toLowerCase();
+        const children = dropdowns[key] || dropdowns[sectionKey] || item.children || [];
+        const routeKey = fullRoutes[key] || fullRoutes[sectionKey] || item.routeKey;
+        return {
+          ...item,
+          routeKey,
+          children: children.map((c) => ({ ...c })),
+        };
+      });
+    }),
     shareReplay(1),
   );
 
@@ -509,20 +539,61 @@ export class WebsiteDataService {
   }
 
   async upsertMenu(menu: MenuItem): Promise<void> {
+    const rawRoute = (menu.routeKey || menu.sectionId || 'menu').trim();
+    const rawSection = (menu.sectionId || rawRoute || 'menu').trim();
     const payload = {
       title: menu.title,
-      routeKey: menu.routeKey || menu.sectionId,
-      sectionKey: menu.sectionId,
+      routeKey: rawRoute.slice(0, 100),
+      sectionKey: rawSection.slice(0, 100),
       sortOrder: Number(menu.order) || 0,
       isVisible: menu.isVisible !== false,
     };
     const numericId = menu.id && /^\d+$/.test(menu.id) ? Number(menu.id) : null;
+    let savedId = menu.id;
     if (numericId) {
       await firstValueFrom(this.http.put(`${this.cmsBaseUrl}/menus/${numericId}`, payload));
     } else {
       const scopeQuery = this.getCmsScopeQuery('?');
-      await firstValueFrom(this.http.post(`${this.cmsBaseUrl}/menus${scopeQuery}`, payload));
+      const created = await firstValueFrom(
+        this.http.post<any>(`${this.cmsBaseUrl}/menus${scopeQuery}`, payload),
+      );
+      if (created?.id) {
+        savedId = String(created.id);
+      }
     }
+
+    const children = (menu.children || [])
+      .map((c) => ({ title: (c.title || '').trim(), routeKey: (c.routeKey || '').trim() }))
+      .filter((c) => c.title.length > 0 && c.routeKey.length > 0);
+    const currentHeader = await firstValueFrom(this.headerSettings$);
+    const nextDropdowns: Record<string, MenuDropdownItem[]> = {
+      ...(currentHeader.menuDropdowns || {}),
+    };
+    const nextRoutes: Record<string, string> = {
+      ...(currentHeader.menuRoutes || {}),
+    };
+    const storageKey = (savedId || rawSection).toLowerCase();
+    const sectionStorageKey = rawSection.toLowerCase();
+
+    if (children.length > 0) {
+      nextDropdowns[storageKey] = children;
+    } else {
+      delete nextDropdowns[storageKey];
+      delete nextDropdowns[sectionStorageKey];
+    }
+
+    if (rawRoute.length > 100) {
+      nextRoutes[storageKey] = rawRoute;
+    } else {
+      delete nextRoutes[storageKey];
+      delete nextRoutes[sectionStorageKey];
+    }
+
+    await this.saveHeaderSettings({
+      ...currentHeader,
+      menuDropdowns: nextDropdowns,
+      menuRoutes: nextRoutes,
+    });
     this.refreshCms();
   }
 

@@ -192,15 +192,23 @@ export class CustomerWebsiteComponent implements OnInit, AfterViewInit, OnDestro
   readonly resolvedMenus = computed<MenuItem[]>(() => {
     const site = this.payload();
     const apiMenus = site?.menus || [];
+    const header = this.headerSettings();
+    const dropdowns = header?.menuDropdowns || {};
+    const fullRoutes = header?.menuRoutes || {};
     if (apiMenus.length > 0) {
-      return apiMenus.map((m: ApiWebsiteMenu) => ({
-        id: String(m.id),
-        title: m.title,
-        routeKey: m.routeKey || m.sectionKey,
-        sectionId: m.sectionKey || m.routeKey,
-        order: m.sortOrder,
-        isVisible: m.isVisible,
-      }));
+      return apiMenus.map((m: ApiWebsiteMenu) => {
+        const idKey = String(m.id).toLowerCase();
+        const secKey = (m.sectionKey || '').toLowerCase();
+        return {
+          id: String(m.id),
+          title: m.title,
+          routeKey: fullRoutes[idKey] || fullRoutes[secKey] || m.routeKey || m.sectionKey,
+          sectionId: m.sectionKey || m.routeKey,
+          order: m.sortOrder,
+          isVisible: m.isVisible,
+          children: dropdowns[idKey] || dropdowns[secKey] || [],
+        };
+      });
     }
     return [
       { id: 'home', title: 'Home', routeKey: 'home', sectionId: 'home', order: 1, isVisible: true },

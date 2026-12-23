@@ -1,6 +1,6 @@
 import { CommonModule } from '@angular/common';
 import { Component, EventEmitter, HostListener, Input, Output, inject, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 
 import { HeaderMenuOption, HeaderSettings, MenuItem } from '../../core/models/website.models';
 import { WebsiteDataService } from '../../core/services/website-data.service';
@@ -14,6 +14,7 @@ import { WebsiteDataService } from '../../core/services/website-data.service';
 })
 export class HeaderComponent {
   readonly websiteData = inject(WebsiteDataService);
+  private readonly router = inject(Router);
   readonly user$ = this.websiteData.user$;
 
   @Input() activeSection = 'home';
@@ -30,11 +31,59 @@ export class HeaderComponent {
   readonly isMenuOpen = signal(false);
   readonly isSearchOpen = signal(false);
   readonly isProfileMenuOpen = signal(false);
+  readonly openDropdownKey = signal<string | null>(null);
   readonly searchTerm = signal('');
 
   @HostListener('document:click')
   onDocumentClick(): void {
     this.isProfileMenuOpen.set(false);
+    this.openDropdownKey.set(null);
+  }
+
+  getMenuKey(item: MenuItem): string {
+    return item.id || item.sectionId || item.title;
+  }
+
+  toggleDropdown(key: string, event: Event): void {
+    event.stopPropagation();
+    this.openDropdownKey.update((current) => (current === key ? null : key));
+    this.isProfileMenuOpen.set(false);
+  }
+
+  navigateMenu(routeKey?: string, sectionId?: string, event?: Event): void {
+    event?.preventDefault();
+    this.openDropdownKey.set(null);
+    this.isMenuOpen.set(false);
+    this.isSearchOpen.set(false);
+
+    const target = (routeKey || sectionId || '').trim();
+    if (!target) {
+      return;
+    }
+    if (/^https?:\/\//i.test(target)) {
+      window.location.href = target;
+      return;
+    }
+    if (/^www\./i.test(target)) {
+      window.location.href = `https://${target}`;
+      return;
+    }
+    if (target.startsWith('/')) {
+      void this.router.navigateByUrl(target);
+      return;
+    }
+    this.selectSection((sectionId || target).replace(/^#/, ''));
+  }
+
+  getMenuHref(routeKey?: string, sectionId?: string): string {
+    const target = (routeKey || sectionId || '').trim();
+    if (/^https?:\/\//i.test(target) || target.startsWith('/')) {
+      return target;
+    }
+    if (/^www\./i.test(target)) {
+      return `https://${target}`;
+    }
+    return `#${(sectionId || target).replace(/^#/, '')}`;
   }
 
   toggleProfileMenu(event: Event): void {

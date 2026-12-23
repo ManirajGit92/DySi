@@ -15,6 +15,7 @@ import {
   FooterSettings,
   HeaderMenuOption,
   HeaderSettings,
+  MenuDropdownItem,
   MenuItem,
   ThemeSettings,
   WebsiteSection,
@@ -236,6 +237,7 @@ export class Settings {
   readonly galleryUploadIndex = signal<number | null>(null);
   readonly draggedSectionKey = signal<string | null>(null);
   readonly dragOverSectionKey = signal<string | null>(null);
+  readonly editorDropdownItems = signal<MenuDropdownItem[]>([]);
 
   readonly loginForm = this.fb.nonNullable.group({
     email: ['', [Validators.email]],
@@ -248,7 +250,7 @@ export class Settings {
     routeKey: ['', Validators.required],
     order: [1, Validators.required],
     isVisible: [true],
-    sectionId: ['', Validators.required],
+    sectionId: [''],
   });
 
   readonly sectionForm = this.fb.nonNullable.group({
@@ -407,7 +409,35 @@ export class Settings {
 
   editMenu(menu: MenuItem): void {
     this.menuForm.patchValue(menu);
+    this.editorDropdownItems.set((menu.children ?? []).map((c) => ({ ...c })));
     this.activeTab.set('menus');
+  }
+
+  addDropdownItem(): void {
+    this.editorDropdownItems.set([
+      ...this.editorDropdownItems(),
+      { title: '', routeKey: '' },
+    ]);
+  }
+
+  updateDropdownItem(index: number, field: keyof MenuDropdownItem, value: string): void {
+    this.editorDropdownItems.set(
+      this.editorDropdownItems().map((item, i) =>
+        i === index ? { ...item, [field]: value } : item,
+      ),
+    );
+  }
+
+  moveDropdownItem(index: number, direction: 'up' | 'down'): void {
+    const items = [...this.editorDropdownItems()];
+    const target = direction === 'up' ? index - 1 : index + 1;
+    if (target < 0 || target >= items.length) return;
+    [items[index], items[target]] = [items[target], items[index]];
+    this.editorDropdownItems.set(items);
+  }
+
+  removeDropdownItem(index: number): void {
+    this.editorDropdownItems.set(this.editorDropdownItems().filter((_, i) => i !== index));
   }
 
   async addNewMenu(): Promise<void> {
@@ -435,9 +465,11 @@ export class Settings {
       sectionId: routeKey,
       order: nextOrder,
       isVisible: true,
+      children: [],
     };
 
     this.menuForm.patchValue(newMenu);
+    this.editorDropdownItems.set([]);
     await this.runTask(
       () => this.websiteData.upsertMenu(newMenu),
       'New menu added with default details.',
@@ -445,8 +477,16 @@ export class Settings {
   }
 
   async saveMenu(): Promise<void> {
+    const raw = this.menuForm.getRawValue();
+    const payload: MenuItem = {
+      ...raw,
+      sectionId: (raw.sectionId || raw.routeKey || 'menu').trim(),
+      children: this.editorDropdownItems()
+        .map((c) => ({ title: c.title.trim(), routeKey: c.routeKey.trim() }))
+        .filter((c) => c.title.length > 0 && c.routeKey.length > 0),
+    };
     await this.runTask(
-      () => this.websiteData.upsertMenu(this.menuForm.getRawValue()),
+      () => this.websiteData.upsertMenu(payload),
       'Menu saved.',
     );
     this.menuForm.reset({
@@ -457,6 +497,7 @@ export class Settings {
       isVisible: true,
       sectionId: '',
     });
+    this.editorDropdownItems.set([]);
   }
 
   async deleteMenu(menu: MenuItem): Promise<void> {
@@ -1370,6 +1411,7 @@ export class Settings {
 
   async saveHeader(): Promise<void> {
     const value = this.headerForm.getRawValue();
+    const existingHeader = await firstValueFrom(this.websiteData.headerSettings$);
     const settings: HeaderSettings = {
       id: 'global',
       logoUrl: value.logoUrl,
@@ -1379,6 +1421,8 @@ export class Settings {
       logoHeight: value.logoHeight,
       headerWidth: value.headerMenuOption === 'full-width' ? '100%' : value.headerWidth || 'fit-content',
       headerMenuOption: value.headerMenuOption,
+      menuDropdowns: existingHeader.menuDropdowns,
+      menuRoutes: existingHeader.menuRoutes,
     };
     await this.runTask(
       () => this.websiteData.saveHeaderSettings(settings),

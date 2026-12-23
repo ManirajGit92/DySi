@@ -17,10 +17,39 @@
 
   <nav *ngIf="showTopNavMenu" class="nav" [class.nav--open]="isMenuOpen()" aria-label="Primary navigation">
     @for (item of menus; track item.id || item.sectionId) {
-    <a href="#{{ item.sectionId }}" [class.active]="activeSection === item.sectionId"
-      (click)="$event.preventDefault(); selectSection(item.sectionId)">
-      {{ item.title }}
-    </a>
+      @if (item.children && item.children.length > 0) {
+      <div class="nav-item-dropdown" [class.is-open]="openDropdownKey() === getMenuKey(item)">
+        <button
+          type="button"
+          class="nav-dropdown-trigger"
+          [class.active]="activeSection === item.sectionId"
+          (click)="toggleDropdown(getMenuKey(item), $event)"
+        >
+          <span>{{ item.title }}</span>
+          <i class="fa-solid fa-chevron-down nav-dropdown-caret"></i>
+        </button>
+        <div class="nav-dropdown-menu" role="menu">
+          @for (sub of item.children; track sub.title + sub.routeKey) {
+          <a
+            class="dropdown-item"
+            role="menuitem"
+            [href]="getMenuHref(sub.routeKey)"
+            (click)="navigateMenu(sub.routeKey, sub.routeKey, $event)"
+          >
+            <span>{{ sub.title }}</span>
+          </a>
+          }
+        </div>
+      </div>
+      } @else {
+      <a
+        [href]="getMenuHref(item.routeKey, item.sectionId)"
+        [class.active]="activeSection === item.sectionId"
+        (click)="navigateMenu(item.routeKey, item.sectionId, $event)"
+      >
+        {{ item.title }}
+      </a>
+      }
     }
     @if (isAdmin) {
     <a [routerLink]="adminRoute" class="admin-link" (click)="isMenuOpen.set(false)">Admin</a>
@@ -77,7 +106,7 @@
         (input)="searchTerm.set($any($event.target).value)" />
       <div class="search__results">
         @for (item of filteredMenus(); track item.id || item.sectionId) {
-        <button type="button" (click)="selectSection(item.sectionId)">{{ item.title }}</button>
+        <button type="button" (click)="navigateMenu(item.routeKey, item.sectionId)">{{ item.title }}</button>
         }
       </div>
       }

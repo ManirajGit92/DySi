@@ -11,6 +11,11 @@ export type LayoutType =
   | 'gallery'
   | 'default';
 
+export interface MenuDropdownItem {
+  title: string;
+  routeKey: string;
+}
+
 export interface MenuItem {
   id?: string;
   ownerUid?: string;
@@ -19,6 +24,7 @@ export interface MenuItem {
   order: number;
   isVisible: boolean;
   sectionId: string;
+  children?: MenuDropdownItem[];
 }
 
 export interface HeroSlide {
@@ -149,4 +155,6 @@ export interface HeaderSettings {
   logoHeight?: string;
   headerWidth?: string;
   headerMenuOption?: HeaderMenuOption;
+  menuDropdowns?: Record<string, MenuDropdownItem[]>;
+  menuRoutes?: Record<string, string>;
 }

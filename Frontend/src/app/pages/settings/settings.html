@@ -996,11 +996,12 @@
               <input formControlName="title" placeholder="Menu label" />
             </div>
             <div class="field-group">
-              <label><i class="fa-solid fa-route"></i> Route Key</label>
-              <input formControlName="routeKey" placeholder="home" />
+              <label><i class="fa-solid fa-route"></i> Route Key / Website URL</label>
+              <input formControlName="routeKey" placeholder="home, /services, or https://example.com" />
+              <small class="structured-hint">Enter a section key (e.g. home), app path (e.g. /official/services), or full URL (https://...).</small>
             </div>
             <div class="field-group">
-              <label><i class="fa-solid fa-tag"></i> Section ID</label>
+              <label><i class="fa-solid fa-tag"></i> Section ID (optional for URLs)</label>
               <input formControlName="sectionId" placeholder="home" />
             </div>
             <div class="field-group">
@@ -1013,6 +1014,57 @@
                 <span class="toggle-track"></span>
                 <span class="toggle-label">Visible in Navigation</span>
               </label>
+            </div>
+
+            <!-- Dropdown Sub-Menus Builder -->
+            <div class="field-wide advanced-drawer">
+              <div class="advanced-toggle-btn" style="cursor: default;">
+                <span>
+                  <i class="fa-solid fa-caret-square-down"></i>
+                  Dropdown Menus ({{ editorDropdownItems().length }})
+                </span>
+                <button type="button" class="dysi-btn dysi-btn--outline dysi-btn--sm" (click)="addDropdownItem()">
+                  <i class="fa-solid fa-plus"></i>
+                  Add Dropdown Menu
+                </button>
+              </div>
+
+              <div class="advanced-body structured-editor-body">
+                @if (editorDropdownItems().length === 0) {
+                <p class="structured-empty">No dropdown items added. Click "Add Dropdown Menu" to create sub-menu links under this menu.</p>
+                } @else {
+                <div class="structured-items-list">
+                  @for (sub of editorDropdownItems(); track $index; let i = $index) {
+                  <div class="structured-item-card">
+                    <div class="structured-item-head">
+                      <strong>Dropdown Item #{{ i + 1 }}</strong>
+                      <div class="slide-actions-btns">
+                        <button type="button" class="icon-mini-btn" title="Move Up" [disabled]="i === 0" (click)="moveDropdownItem(i, 'up')">
+                          <i class="fa-solid fa-arrow-up"></i>
+                        </button>
+                        <button type="button" class="icon-mini-btn" title="Move Down" [disabled]="i === editorDropdownItems().length - 1" (click)="moveDropdownItem(i, 'down')">
+                          <i class="fa-solid fa-arrow-down"></i>
+                        </button>
+                        <button type="button" class="row-icon-btn row-icon-btn--delete" title="Remove item" (click)="removeDropdownItem(i)">
+                          <i class="fa-solid fa-trash-can"></i>
+                        </button>
+                      </div>
+                    </div>
+                    <div class="form-grid-2">
+                      <div class="field-group">
+                        <label>Menu Title</label>
+                        <input [value]="sub.title" (input)="updateDropdownItem(i, 'title', $any($event.target).value)" placeholder="e.g. Web Design" />
+                      </div>
+                      <div class="field-group">
+                        <label>Routing Path / Website URL</label>
+                        <input [value]="sub.routeKey" (input)="updateDropdownItem(i, 'routeKey', $any($event.target).value)" placeholder="e.g. /services or https://..." />
+                      </div>
+                    </div>
+                  </div>
+                  }
+                </div>
+                }
+              </div>
             </div>
           </div>
         </form>
@@ -1031,7 +1083,12 @@
             <article class="section-row">
               <div class="section-meta" (click)="editMenu(menu)">
                 <strong>{{ menu.order }}. {{ menu.title }}</strong>
-                <span>{{ menu.sectionId }} · {{ menu.isVisible ? 'Enabled' : 'Disabled' }}</span>
+                <span>
+                  {{ menu.routeKey || menu.sectionId }} · {{ menu.isVisible ? 'Enabled' : 'Disabled' }}
+                  @if (menu.children && menu.children.length > 0) {
+                  · {{ menu.children.length }} dropdown
+                  }
+                </span>
               </div>
               <div class="section-row-actions">
                 <button type="button" class="row-icon-btn row-icon-btn--edit" title="Edit menu" (click)="editMenu(menu)">
