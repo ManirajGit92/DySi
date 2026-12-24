@@ -58,6 +58,11 @@ export const routes: Routes = [
         path: 'gym',
         loadChildren: () => import('./gym/gym.routes').then((m) => m.GYM_ROUTES),
       },
+      {
+        path: ':page',
+        loadComponent: () =>
+          import('./pages/custom-page/custom-page').then((m) => m.CustomPageComponent),
+      },
     ],
   },
   // 3. System callback & error routes (must precede dynamic :slug routes)

@@ -202,6 +202,11 @@ public class UsersAdminController : ControllerBase
                 var history = await _db.ContentHistorySnapshots.Where(h => siteScopeKeys.Contains(h.ScopeKey)).ToListAsync(ct);
                 _db.ContentHistorySnapshots.RemoveRange(history);
 
+                var customPages = await _db.WebsiteCustomPages
+                    .Where(p => (p.WebsiteId.HasValue && siteIds.Contains(p.WebsiteId.Value)) || p.OwnerUserId == user.Id)
+                    .ToListAsync(ct);
+                _db.WebsiteCustomPages.RemoveRange(customPages);
+
                 _db.Websites.RemoveRange(sites);
             }
 

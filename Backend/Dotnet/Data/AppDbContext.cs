@@ -27,6 +27,7 @@ public class AppDbContext : DbContext
     public DbSet<WebsiteSection> WebsiteSections => Set<WebsiteSection>();
     public DbSet<WebsiteSetting> WebsiteSettings => Set<WebsiteSetting>();
     public DbSet<ContentHistorySnapshot> ContentHistorySnapshots => Set<ContentHistorySnapshot>();
+    public DbSet<WebsiteCustomPage> WebsiteCustomPages => Set<WebsiteCustomPage>();
 
     // Customer workspace
     public DbSet<UserProject> UserProjects => Set<UserProject>();
@@ -179,6 +180,17 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<ContentHistorySnapshot>(entity =>
         {
             entity.HasIndex(x => new { x.ScopeKey, x.CreatedAt });
+        });
+
+        modelBuilder.Entity<WebsiteCustomPage>(entity =>
+        {
+            entity.HasOne(x => x.Website)
+                .WithMany()
+                .HasForeignKey(x => x.WebsiteId)
+                .OnDelete(DeleteBehavior.SetNull);
+
+            entity.HasIndex(x => x.OwnerUserId);
+            entity.HasIndex(x => new { x.ScopeKey, x.RouteSlug }).IsUnique();
         });
 
         // Customer Workspace

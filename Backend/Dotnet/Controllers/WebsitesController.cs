@@ -117,6 +117,27 @@ public class WebsitesController : ControllerBase
                 (s.WebsiteId == null && website.OwnerUserId.HasValue && s.OwnerUserId == website.OwnerUserId.Value) ||
                 (s.WebsiteId == null && !string.IsNullOrWhiteSpace(website.OwnerFirebaseUid) && s.OwnerFirebaseUid == website.OwnerFirebaseUid), ct);
 
+        var customPages = await _context.WebsiteCustomPages
+            .AsNoTracking()
+            .Where(p => p.IsPublished &&
+                        p.WebsiteId == website.Id &&
+                        (!website.OwnerUserId.HasValue || p.OwnerUserId == website.OwnerUserId.Value))
+            .OrderBy(p => p.Name)
+            .Select(p => new
+            {
+                id = p.Id,
+                name = p.Name,
+                routeSlug = p.RouteSlug,
+                html = p.HtmlContent,
+                css = p.CssContent,
+                js = p.JsContent,
+                isPublished = p.IsPublished,
+                ownerUserId = p.OwnerUserId,
+                websiteId = p.WebsiteId,
+                updatedAt = p.UpdatedAt
+            })
+            .ToListAsync(ct);
+
         return Ok(new
         {
             success = true,
@@ -125,6 +146,7 @@ public class WebsitesController : ControllerBase
                 website = MapPublicSummary(website, effectiveStatus),
                 menus,
                 sections,
+                customPages,
                 settings = settings == null
                     ? null
                     : new

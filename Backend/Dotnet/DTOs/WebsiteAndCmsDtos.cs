@@ -173,3 +173,22 @@ public class RestoreHistorySnapshotDto
     [MaxLength(250)]
     public string? BackupLabel { get; set; }
 }
+
+public class UpsertWebsiteCustomPageDto
+{
+    public int? WebsiteId { get; set; }
+
+    [Required, MaxLength(200)]
+    public string Name { get; set; } = string.Empty;
+
+    [Required, MaxLength(120)]
+    public string RouteSlug { get; set; } = string.Empty;
+
+    public string HtmlContent { get; set; } = string.Empty;
+
+    public string CssContent { get; set; } = string.Empty;
+
+    public string JsContent { get; set; } = string.Empty;
+
+    public bool IsPublished { get; set; } = true;
+}

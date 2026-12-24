@@ -354,6 +354,159 @@ public class WebsiteContentController : ControllerBase
         return Ok(setting);
     }
 
+    // ── Custom HTML / CSS / JS Pages (scoped to creator UserId & WebsiteId/Domain) ──
+
+    [HttpGet("pages")]
+    [AllowAnonymous]
+    public async Task<IActionResult> GetCustomPages(
+        [FromQuery] int? websiteId,
+        [FromQuery] string? ownerUid,
+        [FromQuery] bool includeHidden = false,
+        CancellationToken ct = default)
+    {
+        var query = _db.WebsiteCustomPages.AsNoTracking().AsQueryable();
+        if (websiteId.HasValue)
+        {
+            var site = await _db.Websites.AsNoTracking().FirstOrDefaultAsync(w => w.Id == websiteId.Value, ct);
+            if (site == null)
+                return Ok(Array.Empty<WebsiteCustomPage>());
+
+            query = query.Where(p =>
+                p.WebsiteId == websiteId.Value &&
+                (!site.OwnerUserId.HasValue || p.OwnerUserId == site.OwnerUserId.Value));
+        }
+        else if (!string.IsNullOrWhiteSpace(ownerUid))
+        {
+            query = query.Where(p => p.WebsiteId == null && p.OwnerFirebaseUid == ownerUid.Trim());
+        }
+        else
+        {
+            query = query.Where(p => p.WebsiteId == null && p.ScopeKey == "global");
+        }
+
+        if (!includeHidden)
+            query = query.Where(p => p.IsPublished);
+
+        var pages = await query.OrderBy(p => p.Name).ToListAsync(ct);
+        return Ok(pages);
+    }
+
+    [HttpPost("pages")]
+    [Authorize(Policy = "NotRestricted")]
+    public async Task<IActionResult> CreateCustomPage(
+        [FromBody] UpsertWebsiteCustomPageDto dto,
+        [FromQuery] bool globalScope = false,
+        [FromQuery] int? websiteId = null,
+        CancellationToken ct = default)
+    {
+        var effectiveWebsiteId = websiteId ?? dto.WebsiteId;
+        if (!await CanAccessCmsScopeAsync(effectiveWebsiteId, ct))
+            return Forbid();
+
+        if (!_currentUser.UserId.HasValue)
+            return Unauthorized(new { message = "Authenticated user ID is required." });
+
+        var normalizedSlug = NormalizeCustomPageSlug(dto.RouteSlug);
+        if (string.IsNullOrWhiteSpace(normalizedSlug))
+            return BadRequest(new { message = "A valid routing name is required." });
+
+        var isGlobal = !effectiveWebsiteId.HasValue && globalScope && _currentUser.IsSuperAdmin;
+        var scopeKey = effectiveWebsiteId.HasValue
+            ? $"website:{effectiveWebsiteId.Value}"
+            : (isGlobal ? "global" : $"user:{_currentUser.UserId.Value}");
+
+        var duplicate = await _db.WebsiteCustomPages.AsNoTracking()
+            .AnyAsync(p => p.ScopeKey == scopeKey && p.RouteSlug == normalizedSlug, ct);
+        if (duplicate)
+            return Conflict(new { message = $"Routing name '{normalizedSlug}' already exists for this domain." });
+
+        var page = new WebsiteCustomPage
+        {
+            WebsiteId = effectiveWebsiteId,
+            OwnerUserId = _currentUser.UserId.Value,
+            OwnerFirebaseUid = _currentUser.FirebaseUid ?? _currentUser.UserId.Value.ToString(),
+            ScopeKey = scopeKey,
+            Name = dto.Name.Trim(),
+            RouteSlug = normalizedSlug,
+            HtmlContent = dto.HtmlContent ?? string.Empty,
+            CssContent = dto.CssContent ?? string.Empty,
+            JsContent = dto.JsContent ?? string.Empty,
+            IsPublished = dto.IsPublished,
+            CreatedAt = DateTime.UtcNow,
+            UpdatedAt = DateTime.UtcNow
+        };
+
+        _db.WebsiteCustomPages.Add(page);
+        await _db.SaveChangesAsync(ct);
+        return Ok(page);
+    }
+
+    [HttpPut("pages/{id:int}")]
+    [Authorize(Policy = "NotRestricted")]
+    public async Task<IActionResult> UpdateCustomPage(int id, [FromBody] UpsertWebsiteCustomPageDto dto, CancellationToken ct)
+    {
+        var page = await _db.WebsiteCustomPages.FindAsync(new object[] { id }, ct);
+        if (page == null) return NotFound();
+        if (!await CanModifyEntityAsync(page.WebsiteId, page.OwnerUserId, page.OwnerFirebaseUid, ct))
+            return Forbid();
+
+        var normalizedSlug = NormalizeCustomPageSlug(dto.RouteSlug);
+        if (string.IsNullOrWhiteSpace(normalizedSlug))
+            return BadRequest(new { message = "A valid routing name is required." });
+
+        var duplicate = await _db.WebsiteCustomPages.AsNoTracking()
+            .AnyAsync(p => p.Id != id && p.ScopeKey == page.ScopeKey && p.RouteSlug == normalizedSlug, ct);
+        if (duplicate)
+            return Conflict(new { message = $"Routing name '{normalizedSlug}' already exists for this domain." });
+
+        page.Name = dto.Name.Trim();
+        page.RouteSlug = normalizedSlug;
+        page.HtmlContent = dto.HtmlContent ?? string.Empty;
+        page.CssContent = dto.CssContent ?? string.Empty;
+        page.JsContent = dto.JsContent ?? string.Empty;
+        page.IsPublished = dto.IsPublished;
+        page.UpdatedAt = DateTime.UtcNow;
+
+        await _db.SaveChangesAsync(ct);
+        return Ok(page);
+    }
+
+    [HttpDelete("pages/{id:int}")]
+    [Authorize(Policy = "NotRestricted")]
+    public async Task<IActionResult> DeleteCustomPage(int id, CancellationToken ct)
+    {
+        var page = await _db.WebsiteCustomPages.FindAsync(new object[] { id }, ct);
+        if (page == null) return NotFound();
+        if (!await CanModifyEntityAsync(page.WebsiteId, page.OwnerUserId, page.OwnerFirebaseUid, ct))
+            return Forbid();
+
+        _db.WebsiteCustomPages.Remove(page);
+        await _db.SaveChangesAsync(ct);
+        return NoContent();
+    }
+
+    private static string NormalizeCustomPageSlug(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return string.Empty;
+        var trimmed = raw.Trim().Trim('/').ToLowerInvariant();
+        var sb = new System.Text.StringBuilder(trimmed.Length);
+        var prevHyphen = false;
+        foreach (var ch in trimmed)
+        {
+            if (char.IsLetterOrDigit(ch))
+            {
+                sb.Append(ch);
+                prevHyphen = false;
+            }
+            else if (!prevHyphen && sb.Length > 0)
+            {
+                sb.Append('-');
+                prevHyphen = true;
+            }
+        }
+        return sb.ToString().Trim('-');
+    }
+
     // ── Content History & Template Snapshot Application ──
 
     [HttpGet("history")]

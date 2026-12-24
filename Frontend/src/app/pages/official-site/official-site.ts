@@ -1,11 +1,12 @@
 import { CommonModule, ViewportScroller } from '@angular/common';
 import { AfterViewInit, Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
 
 import { FooterComponent } from '../../components/footer/footer';
 import { HeaderComponent } from '../../components/header/header';
 import {
+  CustomPageItem,
   FooterSettings,
   HeaderSettings,
   MenuItem,
@@ -78,6 +79,7 @@ import { DynamicSectionComponent } from '../../shared/dynamic-section/dynamic-se
 })
 export class OfficialSiteComponent implements OnInit, AfterViewInit, OnDestroy {
   private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
   private readonly viewportScroller = inject(ViewportScroller);
   readonly scrollService = inject(ScrollService);
   readonly themeService = inject(ThemeService);
@@ -90,6 +92,7 @@ export class OfficialSiteComponent implements OnInit, AfterViewInit, OnDestroy {
   readonly sections = signal<WebsiteSection[]>([]);
   readonly footerSettings = signal<FooterSettings>(defaultFooterSettings);
   readonly headerSettings = signal<HeaderSettings>(defaultHeaderSettings);
+  readonly customPages = signal<CustomPageItem[]>([]);
 
   private fadeObserver: IntersectionObserver | null = null;
   private readonly subscriptions = new Subscription();
@@ -124,6 +127,9 @@ export class OfficialSiteComponent implements OnInit, AfterViewInit, OnDestroy {
       this.websiteData.headerSettings$.subscribe((settings) => this.headerSettings.set(settings)),
     );
     this.subscriptions.add(
+      this.websiteData.customPages$.subscribe((pages) => this.customPages.set(pages || [])),
+    );
+    this.subscriptions.add(
       this.websiteData.isSuperAdmin$.subscribe((isSuper) => this.isSuperAdmin.set(isSuper)),
     );
     this.subscriptions.add(
@@ -152,6 +158,14 @@ export class OfficialSiteComponent implements OnInit, AfterViewInit, OnDestroy {
 
   scrollToSection(sectionId: string): void {
     if (!sectionId) return;
+    const normalized = sectionId.trim().replace(/^\/+/, '').toLowerCase();
+    const customPage = this.customPages().find(
+      (p) => (p.routeSlug || '').trim().toLowerCase() === normalized,
+    );
+    if (customPage) {
+      void this.router.navigate(['/official', customPage.routeSlug]);
+      return;
+    }
     this.scrollService.scrollToSection(sectionId);
   }
 

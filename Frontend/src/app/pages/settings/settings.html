@@ -70,6 +70,10 @@
           <i class="fa-solid fa-shoe-prints"></i>
           <span>Footer</span>
         </button>
+        <button type="button" class="sidebar-nav-btn" [class.active]="activeTab() === 'pages'" (click)="activeTab.set('pages')">
+          <i class="fa-solid fa-file-code"></i>
+          <span>Pages</span>
+        </button>
 
         <div class="sidebar-divider"></div>
 
@@ -1314,6 +1318,173 @@
           </div>
         </div>
       </form>
+      }
+
+      <!-- PAGES TAB (HTML / CSS / JS Live Builder) -->
+      @if (activeTab() === 'pages') {
+      <section class="pages-workspace">
+        <form class="dysi-card editor-card pages-top-card" [formGroup]="pageForm" (ngSubmit)="savePage()">
+          <div class="card-header">
+            <div class="card-header-title">
+              <span class="card-icon"><i class="fa-solid fa-file-code"></i></span>
+              <div>
+                <h2>Custom Pages</h2>
+                <p class="pages-subtitle">Create standalone HTML, CSS &amp; JavaScript pages and link them from menus or buttons.</p>
+              </div>
+            </div>
+            <div class="card-header-actions">
+              <button class="dysi-btn dysi-btn--outline" type="button" (click)="addNewPage()">
+                <i class="fa-solid fa-plus"></i>
+                <span>Add Page</span>
+              </button>
+              <button class="dysi-btn dysi-btn--primary" type="submit">
+                <i class="fa-regular fa-floppy-disk"></i>
+                <span>Save Page</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="form-grid-2">
+            <div class="field-group">
+              <label for="page-name"><i class="fa-solid fa-heading"></i> Page Name *</label>
+              <input id="page-name" formControlName="name" placeholder="e.g. HTML Playground or Special Offer" />
+            </div>
+            <div class="field-group">
+              <label for="page-route"><i class="fa-solid fa-route"></i> Routing Name *</label>
+              <div class="input-with-action">
+                <input id="page-route" formControlName="routeSlug" placeholder="e.g. html-playground" />
+                <button type="button" class="copy-id-btn" title="Copy page route path" (click)="copyPageRoute()">
+                  <i class="fa-regular" [class.fa-copy]="!pageRouteCopied()" [class.fa-check]="pageRouteCopied()"></i>
+                </button>
+              </div>
+              <small class="structured-hint">
+                Route URL: <code>{{ getPageRoutePath() }}</code> (or use <code>{{ normalizePageSlug(pageForm.value.routeSlug || '') || 'route' }}</code> in Menus / Section Buttons)
+              </small>
+            </div>
+          </div>
+
+          <!-- Split Code Editor + Live Preview -->
+          <div class="pages-playground-grid">
+            <div class="code-editor-pane">
+              <div class="code-tabs" role="tablist">
+                <button
+                  type="button"
+                  class="code-tab-btn"
+                  [class.active]="activeCodeTab() === 'html'"
+                  (click)="activeCodeTab.set('html')"
+                >
+                  <span class="code-dot code-dot--html"></span>
+                  <span>HTML</span>
+                </button>
+                <button
+                  type="button"
+                  class="code-tab-btn"
+                  [class.active]="activeCodeTab() === 'css'"
+                  (click)="activeCodeTab.set('css')"
+                >
+                  <span class="code-dot code-dot--css"></span>
+                  <span>CSS</span>
+                </button>
+                <button
+                  type="button"
+                  class="code-tab-btn"
+                  [class.active]="activeCodeTab() === 'js'"
+                  (click)="activeCodeTab.set('js')"
+                >
+                  <span class="code-dot code-dot--js"></span>
+                  <span>JavaScript</span>
+                </button>
+              </div>
+
+              <div class="code-editor-body">
+                <div class="code-gutter" aria-hidden="true">
+                  @for (line of getActiveCodeLineNumbers(); track line) {
+                  <span>{{ line }}</span>
+                  }
+                </div>
+                @if (activeCodeTab() === 'html') {
+                <textarea
+                  class="code-surface"
+                  formControlName="html"
+                  spellcheck="false"
+                  placeholder="Paste or write your HTML here..."
+                ></textarea>
+                } @else if (activeCodeTab() === 'css') {
+                <textarea
+                  class="code-surface"
+                  formControlName="css"
+                  spellcheck="false"
+                  placeholder="Paste or write your CSS here..."
+                ></textarea>
+                } @else {
+                <textarea
+                  class="code-surface"
+                  formControlName="js"
+                  spellcheck="false"
+                  placeholder="Paste or write your JavaScript here..."
+                ></textarea>
+                }
+              </div>
+            </div>
+
+            <div class="live-preview-pane">
+              <div class="live-preview-bar">
+                <span class="live-dot"></span>
+                <span>Live Preview</span>
+                <a class="live-open-link" [href]="getPageRoutePath()" target="_blank" rel="noopener noreferrer">
+                  Open Route <i class="fa-solid fa-arrow-up-right-from-square"></i>
+                </a>
+              </div>
+              <iframe
+                class="live-preview-frame"
+                [srcdoc]="livePagePreviewDoc()"
+                title="Custom Page Live Preview"
+                sandbox="allow-scripts allow-modals allow-forms"
+              ></iframe>
+            </div>
+          </div>
+        </form>
+
+        <!-- Saved Pages List Panel -->
+        <div class="dysi-card sections-panel pages-list-panel">
+          <div class="card-header card-header--compact">
+            <div class="card-header-title">
+              <span class="card-icon"><i class="fa-solid fa-folder-open"></i></span>
+              <h2>Saved Pages</h2>
+            </div>
+            <span class="count-pill">{{ customPages().length }} Pages</span>
+          </div>
+
+          @if (customPages().length === 0) {
+          <p class="structured-empty">No custom pages saved yet. Paste your HTML, CSS &amp; JS above and click "Save Page".</p>
+          } @else {
+          <div class="sections-list pages-saved-list">
+            @for (page of customPages(); track page.id) {
+            <article class="section-row" [class.is-selected]="pageForm.value.id === page.id">
+              <div class="section-meta" (click)="editPage(page)">
+                <strong>{{ page.name }}</strong>
+                <span>{{ getPageRoutePath(page.routeSlug) }}</span>
+              </div>
+              <div class="section-row-actions">
+                <button type="button" class="row-icon-btn" title="Copy route path" (click)="copyPageRoute(page.routeSlug)">
+                  <i class="fa-regular fa-copy"></i>
+                </button>
+                <a class="row-icon-btn" title="Open live page" [href]="getPageRoutePath(page.routeSlug)" target="_blank" rel="noopener noreferrer">
+                  <i class="fa-solid fa-arrow-up-right-from-square"></i>
+                </a>
+                <button type="button" class="row-icon-btn row-icon-btn--edit" title="Edit page" (click)="editPage(page)">
+                  <i class="fa-solid fa-pen-to-square"></i>
+                </button>
+                <button type="button" class="row-icon-btn row-icon-btn--delete" title="Delete page" (click)="deletePage(page)">
+                  <i class="fa-solid fa-trash-can"></i>
+                </button>
+              </div>
+            </article>
+            }
+          </div>
+          }
+        </div>
+      </section>
       }
 
       <!-- TEMPLATES TAB -->

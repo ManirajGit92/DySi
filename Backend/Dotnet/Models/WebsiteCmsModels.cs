@@ -173,3 +173,40 @@ public class ContentHistorySnapshot
 
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }
+
+public class WebsiteCustomPage
+{
+    public int Id { get; set; }
+
+    public int? WebsiteId { get; set; }
+
+    public int? OwnerUserId { get; set; }
+
+    [MaxLength(128)]
+    public string? OwnerFirebaseUid { get; set; }
+
+    /// <summary>"global" for official DySi site or "website:{websiteId}" for a customer domain.</summary>
+    [Required, MaxLength(128)]
+    public string ScopeKey { get; set; } = "global";
+
+    [Required, MaxLength(200)]
+    public string Name { get; set; } = string.Empty;
+
+    [Required, MaxLength(120)]
+    public string RouteSlug { get; set; } = string.Empty;
+
+    public string HtmlContent { get; set; } = string.Empty;
+
+    public string CssContent { get; set; } = string.Empty;
+
+    public string JsContent { get; set; } = string.Empty;
+
+    public bool IsPublished { get; set; } = true;
+
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+
+    public DateTime? UpdatedAt { get; set; }
+
+    [JsonIgnore]
+    public Website? Website { get; set; }
+}

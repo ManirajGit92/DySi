@@ -1100,6 +1100,72 @@ namespace Dysi.Api.Migrations
                     b.ToTable("Websites");
                 });
 
+            modelBuilder.Entity("Dysi.Api.Models.WebsiteCustomPage", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CssContent")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("HtmlContent")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<bool>("IsPublished")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("JsContent")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("OwnerFirebaseUid")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<int?>("OwnerUserId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("RouteSlug")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<string>("ScopeKey")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("WebsiteId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OwnerUserId");
+
+                    b.HasIndex("WebsiteId");
+
+                    b.HasIndex("ScopeKey", "RouteSlug")
+                        .IsUnique();
+
+                    b.ToTable("WebsiteCustomPages");
+                });
+
             modelBuilder.Entity("Dysi.Api.Models.WebsiteMenu", b =>
                 {
                     b.Property<int>("Id")
@@ -1556,6 +1622,16 @@ namespace Dysi.Api.Migrations
                     b.Navigation("OwnerUser");
 
                     b.Navigation("ProjectRequest");
+                });
+
+            modelBuilder.Entity("Dysi.Api.Models.WebsiteCustomPage", b =>
+                {
+                    b.HasOne("Dysi.Api.Models.Website", "Website")
+                        .WithMany()
+                        .HasForeignKey("WebsiteId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("Website");
                 });
 
             modelBuilder.Entity("Dysi.Api.Models.WebsiteMenu", b =>

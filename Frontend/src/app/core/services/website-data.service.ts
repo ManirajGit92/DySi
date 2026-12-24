@@ -21,6 +21,7 @@ import { environment } from '../../../environments/environment';
 
 import {
   ContactSectionConfig,
+  CustomPageItem,
   FooterSettings,
   HeaderSettings,
   HeroSlide,
@@ -281,6 +282,27 @@ export class WebsiteDataService {
   readonly menus$ = this.allMenus$.pipe(
     map((items) => items.filter((x) => x.isVisible !== false)),
     catchError(() => of(defaultMenus))
+  );
+
+  readonly customPages$: Observable<CustomPageItem[]> = this.cmsRefreshSubject.pipe(
+    switchMap(() =>
+      this.http.get<any[]>(`${this.cmsBaseUrl}/pages?includeHidden=true${this.getCmsReadQuery('&')}`).pipe(
+        map((items) =>
+          (items || []).map((p): CustomPageItem => ({
+            id: String(p.id),
+            name: p.name || '',
+            routeSlug: p.routeSlug || '',
+            html: p.htmlContent || '',
+            css: p.cssContent || '',
+            js: p.jsContent || '',
+            isPublished: p.isPublished !== false,
+            updatedAt: p.updatedAt || undefined,
+          })),
+        ),
+        catchError(() => of([])),
+      ),
+    ),
+    shareReplay(1),
   );
 
   readonly allSections$: Observable<WebsiteSection[]> = this.cmsRefreshSubject.pipe(
@@ -593,8 +615,52 @@ export class WebsiteDataService {
       ...currentHeader,
       menuDropdowns: nextDropdowns,
       menuRoutes: nextRoutes,
+      customPages: currentHeader.customPages,
     });
     this.refreshCms();
+  }
+
+  async saveCustomPages(customPages: CustomPageItem[]): Promise<void> {
+    const currentHeader = await firstValueFrom(this.headerSettings$);
+    await this.saveHeaderSettings({
+      ...currentHeader,
+      customPages,
+    });
+  }
+
+  async upsertCustomPage(page: CustomPageItem): Promise<CustomPageItem> {
+    const payload = {
+      name: page.name,
+      routeSlug: page.routeSlug,
+      htmlContent: page.html || '',
+      cssContent: page.css || '',
+      jsContent: page.js || '',
+      isPublished: page.isPublished !== false,
+    };
+    const numericId = page.id && /^\d+$/.test(page.id) ? Number(page.id) : null;
+    const saved = numericId
+      ? await firstValueFrom(this.http.put<any>(`${this.cmsBaseUrl}/pages/${numericId}`, payload))
+      : await firstValueFrom(
+          this.http.post<any>(`${this.cmsBaseUrl}/pages${this.getCmsScopeQuery('?')}`, payload),
+        );
+    this.refreshCms();
+    return {
+      id: String(saved.id),
+      name: saved.name || page.name,
+      routeSlug: saved.routeSlug || page.routeSlug,
+      html: saved.htmlContent ?? page.html ?? '',
+      css: saved.cssContent ?? page.css ?? '',
+      js: saved.jsContent ?? page.js ?? '',
+      isPublished: saved.isPublished !== false,
+      updatedAt: saved.updatedAt || undefined,
+    };
+  }
+
+  async deleteCustomPage(id: string): Promise<void> {
+    if (/^\d+$/.test(id)) {
+      await firstValueFrom(this.http.delete(`${this.cmsBaseUrl}/pages/${id}`));
+      this.refreshCms();
+    }
   }
 
   async deleteMenu(id: string): Promise<void> {

@@ -1,6 +1,6 @@
 import { CommonModule, ViewportScroller } from '@angular/common';
 import { AfterViewInit, Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
 
 import { FooterComponent } from '../../components/footer/footer';
@@ -11,6 +11,7 @@ import {
   PublicWebsitePagesPayload,
 } from '../../core/models/multi-tenant-website.models';
 import {
+  CustomPageItem,
   FooterSettings,
   HeaderSettings,
   LayoutType,
@@ -18,6 +19,7 @@ import {
   ThemeSettings,
   WebsiteSection,
 } from '../../core/models/website.models';
+import { CustomPageComponent } from '../custom-page/custom-page';
 import { AuthService } from '../../core/services/auth.service';
 import { MultiTenantWebsiteService } from '../../core/services/multi-tenant-website.service';
 import { ScrollService } from '../../core/services/scroll.service';
@@ -32,7 +34,7 @@ import { DynamicSectionComponent } from '../../shared/dynamic-section/dynamic-se
 @Component({
   selector: 'app-customer-website',
   standalone: true,
-  imports: [CommonModule, RouterLink, HeaderComponent, FooterComponent, DynamicSectionComponent],
+  imports: [CommonModule, RouterLink, HeaderComponent, FooterComponent, DynamicSectionComponent, CustomPageComponent],
   template: `
     @if (isLoading()) {
       <div class="loader" aria-label="Loading">
@@ -83,8 +85,12 @@ import { DynamicSectionComponent } from '../../shared/dynamic-section/dynamic-se
       }
 
       <main>
-        @for (section of resolvedSections(); track section.id || section.sectionId) {
-          <app-dynamic-section [section]="section" (sectionAction)="scrollToSection($event)" />
+        @if (matchedCustomPage(); as customPage) {
+          <app-custom-page [pageData]="customPage" [homeLink]="'/' + slug()" />
+        } @else {
+          @for (section of resolvedSections(); track section.id || section.sectionId) {
+            <app-dynamic-section [section]="section" (sectionAction)="scrollToSection($event)" />
+          }
         }
       </main>
 
@@ -132,6 +138,7 @@ import { DynamicSectionComponent } from '../../shared/dynamic-section/dynamic-se
 })
 export class CustomerWebsiteComponent implements OnInit, AfterViewInit, OnDestroy {
   private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
   private readonly viewportScroller = inject(ViewportScroller);
   private readonly multiTenantApi = inject(MultiTenantWebsiteService);
   private readonly authService = inject(AuthService);
@@ -219,6 +226,24 @@ export class CustomerWebsiteComponent implements OnInit, AfterViewInit, OnDestro
     ];
   });
 
+  readonly matchedCustomPage = computed<CustomPageItem | null>(() => {
+    const target = this.page().trim().toLowerCase();
+    if (!target || target === 'home') return null;
+    const apiPages = this.payload()?.customPages || [];
+    const matched = apiPages.find((p) => (p.routeSlug || '').trim().toLowerCase() === target);
+    if (!matched) return null;
+    return {
+      id: String(matched.id),
+      name: matched.name,
+      routeSlug: matched.routeSlug,
+      html: matched.html,
+      css: matched.css,
+      js: matched.js,
+      isPublished: matched.isPublished,
+      updatedAt: matched.updatedAt ?? undefined,
+    };
+  });
+
   readonly resolvedSections = computed<WebsiteSection[]>(() => {
     const site = this.payload();
     if (!site) return [];
@@ -280,6 +305,14 @@ export class CustomerWebsiteComponent implements OnInit, AfterViewInit, OnDestro
 
   scrollToSection(sectionId: string): void {
     if (!sectionId) return;
+    const normalized = sectionId.trim().replace(/^\/+/, '').toLowerCase();
+    const customPage = (this.payload()?.customPages || []).find(
+      (p) => (p.routeSlug || '').trim().toLowerCase() === normalized,
+    );
+    if (customPage) {
+      void this.router.navigate(['/', this.slug(), customPage.routeSlug]);
+      return;
+    }
     this.scrollService.scrollToSection(sectionId);
   }
 

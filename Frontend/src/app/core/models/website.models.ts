@@ -145,6 +145,17 @@ export interface FooterLink {
 
 export type HeaderMenuOption = 'full-width' | 'no-full-width' | 'no-header';
 
+export interface CustomPageItem {
+  id: string;
+  name: string;
+  routeSlug: string;
+  html: string;
+  css: string;
+  js: string;
+  isPublished?: boolean;
+  updatedAt?: string;
+}
+
 export interface HeaderSettings {
   id?: string;
   ownerUid?: string;
@@ -157,4 +168,5 @@ export interface HeaderSettings {
   headerMenuOption?: HeaderMenuOption;
   menuDropdowns?: Record<string, MenuDropdownItem[]>;
   menuRoutes?: Record<string, string>;
+  customPages?: CustomPageItem[];
 }

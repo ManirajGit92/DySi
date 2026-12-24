@@ -44,10 +44,24 @@ export interface ApiWebsiteSection {
   slidesJson?: string | null;
 }
 
+export interface ApiWebsiteCustomPage {
+  id: number;
+  name: string;
+  routeSlug: string;
+  html: string;
+  css: string;
+  js: string;
+  isPublished: boolean;
+  ownerUserId?: number | null;
+  websiteId?: number | null;
+  updatedAt?: string | null;
+}
+
 export interface PublicWebsitePagesPayload {
   website: PublicWebsiteSummary;
   menus: ApiWebsiteMenu[];
   sections: ApiWebsiteSection[];
+  customPages?: ApiWebsiteCustomPage[];
   settings: {
     themeSettingsJson?: string | null;
     headerSettingsJson?: string | null;

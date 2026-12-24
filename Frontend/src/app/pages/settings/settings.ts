@@ -1,6 +1,7 @@
 import { AsyncPipe, CommonModule } from '@angular/common';
 import { Component, HostListener, Input, computed, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import { Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import * as XLSX from 'xlsx';
@@ -11,6 +12,7 @@ import {
   ContactSectionConfig,
   ContactFormField,
   ContentCard,
+  CustomPageItem,
   FaqItem,
   FooterSettings,
   HeaderMenuOption,
@@ -50,6 +52,7 @@ export class Settings {
   private readonly websiteData = inject(WebsiteDataService);
   private readonly agentConfigService = inject(AgentConfigService);
   private readonly themeService = inject(ThemeService);
+  private readonly sanitizer = inject(DomSanitizer);
   private readonly router = inject(Router);
 
   readonly user$ = this.websiteData.user$;
@@ -60,7 +63,7 @@ export class Settings {
   readonly footerSettings$ = this.websiteData.footerSettings$;
   readonly headerSettings$ = this.websiteData.headerSettings$;
   readonly activeTab = signal<
-    'menus' | 'sections' | 'theme' | 'footer' | 'header' | 'templates' | 'history' | 'agent-config'
+    'menus' | 'sections' | 'theme' | 'footer' | 'header' | 'pages' | 'templates' | 'history' | 'agent-config'
   >('sections');
 
   readonly famousFonts: Array<{ name: string; category: string }> = [
@@ -239,6 +242,153 @@ export class Settings {
   readonly dragOverSectionKey = signal<string | null>(null);
   readonly editorDropdownItems = signal<MenuDropdownItem[]>([]);
 
+  // Custom HTML/CSS/JS Pages state
+  readonly customPages = signal<CustomPageItem[]>([]);
+  readonly activeCodeTab = signal<'html' | 'css' | 'js'>('html');
+  readonly pageRouteCopied = signal(false);
+  readonly livePagePreviewDoc = signal<SafeHtml>(this.sanitizer.bypassSecurityTrustHtml(''));
+
+  readonly pageForm = this.fb.nonNullable.group({
+    id: [''],
+    name: ['HTML Playground', Validators.required],
+    routeSlug: ['html-playground', Validators.required],
+    html: [
+      `<div class="hero-card">
+  <header class="header">
+    <nav class="navbar">
+      <div class="brand">
+        <span class="brand-badge">&lt;/&gt;</span>
+        <span class="brand-title">HTML Playground</span>
+      </div>
+      <ul class="menu">
+        <li><a href="#" class="active">Home</a></li>
+        <li><a href="#">Playground</a></li>
+        <li><a href="#">Tools</a></li>
+        <li><a href="#">About</a></li>
+      </ul>
+    </nav>
+  </header>
+  <main class="content">
+    <section class="hero">
+      <span class="eyebrow">LIVE PLAYGROUND</span>
+      <h1 class="title">Build HTML, CSS, and JavaScript <span class="accent">together</span></h1>
+      <p class="description">
+        Edit the structure, style it with the CSS panel, and add interactions with JavaScript.
+      </p>
+      <div class="actions">
+        <button id="demo-btn" class="btn btn-primary">Click me</button>
+        <p id="demo-output" class="output">Waiting for interaction...</p>
+      </div>
+    </section>
+  </main>
+</div>`,
+    ],
+    css: [
+      `.hero-card {
+  min-height: 100vh;
+  background: radial-gradient(circle at top left, #1e293b, #0f172a 55%, #1e1b4b);
+  color: #f8fafc;
+  font-family: Inter, system-ui, sans-serif;
+  display: flex;
+  flex-direction: column;
+}
+.navbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 20px 32px;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 700;
+}
+.brand-badge {
+  background: #6366f1;
+  padding: 6px 10px;
+  border-radius: 10px;
+  font-size: 12px;
+}
+.menu {
+  display: flex;
+  gap: 18px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.menu a {
+  color: #cbd5e1;
+  text-decoration: none;
+  font-size: 14px;
+  padding: 6px 12px;
+  border-radius: 999px;
+}
+.menu a.active {
+  background: #6366f1;
+  color: #fff;
+}
+.content {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  padding: 32px;
+}
+.hero {
+  max-width: 520px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  border-radius: 20px;
+  padding: 36px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+}
+.eyebrow {
+  font-size: 12px;
+  letter-spacing: 0.14em;
+  color: #818cf8;
+  font-weight: 700;
+}
+.title {
+  margin: 12px 0;
+  font-size: 32px;
+  line-height: 1.15;
+}
+.accent {
+  color: #818cf8;
+}
+.description {
+  color: #cbd5e1;
+  line-height: 1.6;
+}
+.btn-primary {
+  margin-top: 16px;
+  background: #6366f1;
+  color: #fff;
+  border: none;
+  padding: 10px 20px;
+  border-radius: 999px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.output {
+  margin-top: 14px;
+  color: #facc15;
+  font-weight: 600;
+}`,
+    ],
+    js: [
+      `const btn = document.getElementById('demo-btn');
+const output = document.getElementById('demo-output');
+let count = 0;
+if (btn && output) {
+  btn.addEventListener('click', () => {
+    count += 1;
+    output.textContent = 'Button clicked ' + count + ' time(s)!';
+  });
+}`,
+    ],
+  });
+
   readonly loginForm = this.fb.nonNullable.group({
     email: ['', [Validators.email]],
     password: [''],
@@ -362,6 +512,15 @@ export class Settings {
         },
         { emitEvent: false },
       );
+    });
+
+    this.websiteData.customPages$.subscribe((pages) => {
+      this.customPages.set(pages.map((p) => ({ ...p })));
+    });
+
+    this.updateLivePagePreview();
+    this.pageForm.valueChanges.subscribe(() => {
+      this.updateLivePagePreview();
     });
   }
 
@@ -1423,11 +1582,155 @@ export class Settings {
       headerMenuOption: value.headerMenuOption,
       menuDropdowns: existingHeader.menuDropdowns,
       menuRoutes: existingHeader.menuRoutes,
+      customPages: existingHeader.customPages,
     };
     await this.runTask(
       () => this.websiteData.saveHeaderSettings(settings),
       'Header settings saved.',
     );
+  }
+
+  // ── Custom HTML / CSS / JS Pages ──
+
+  normalizePageSlug(raw: string): string {
+    return (raw || '')
+      .trim()
+      .toLowerCase()
+      .replace(/^\/+/, '')
+      .replace(/[^a-z0-9-]+/g, '-')
+      .replace(/^-+|-+$/g, '');
+  }
+
+  getPageRoutePath(slug?: string): string {
+    const clean = this.normalizePageSlug(slug || this.pageForm.getRawValue().routeSlug);
+    const prefix = this.tenantSlug ? `/${this.tenantSlug}` : '/official';
+    return clean ? `${prefix}/${clean}` : prefix;
+  }
+
+  getActiveCodeLineNumbers(): number[] {
+    const tab = this.activeCodeTab();
+    const val = this.pageForm.getRawValue();
+    const content = tab === 'html' ? val.html : tab === 'css' ? val.css : val.js;
+    const count = Math.max(15, (content || '').split('\n').length);
+    return Array.from({ length: count }, (_, i) => i + 1);
+  }
+
+  updateLivePagePreview(): void {
+    const val = this.pageForm.getRawValue();
+    const doc = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: Inter, system-ui, -apple-system, sans-serif; }
+    ${val.css || ''}
+  </style>
+</head>
+<body>
+  ${val.html || ''}
+  <script>
+    try {
+      ${val.js || ''}
+    } catch (err) {
+      console.error('Preview script error:', err);
+    }
+  <\/script>
+</body>
+</html>`;
+    this.livePagePreviewDoc.set(this.sanitizer.bypassSecurityTrustHtml(doc));
+  }
+
+  addNewPage(): void {
+    const existing = this.customPages();
+    let idx = existing.length + 1;
+    let routeSlug = `custom-page-${idx}`;
+    const existingSlugs = new Set(existing.map((p) => p.routeSlug.toLowerCase()));
+    while (existingSlugs.has(routeSlug)) {
+      idx++;
+      routeSlug = `custom-page-${idx}`;
+    }
+
+    this.pageForm.patchValue({
+      id: '',
+      name: `Custom Page ${idx}`,
+      routeSlug,
+      html: `<section style="padding: 48px 24px; max-width: 900px; margin: 0 auto;">\n  <h1>Custom Page ${idx}</h1>\n  <p>Edit HTML, CSS, and JavaScript to customize this page.</p>\n</section>`,
+      css: `body {\n  background: #f8fafc;\n  color: #0f172a;\n}`,
+      js: `console.log('Custom Page ${idx} loaded');`,
+    });
+    this.activeCodeTab.set('html');
+    this.updateLivePagePreview();
+  }
+
+  editPage(page: CustomPageItem): void {
+    this.pageForm.patchValue({
+      id: page.id,
+      name: page.name,
+      routeSlug: page.routeSlug,
+      html: page.html || '',
+      css: page.css || '',
+      js: page.js || '',
+    });
+    this.activeTab.set('pages');
+    this.updateLivePagePreview();
+  }
+
+  async savePage(): Promise<void> {
+    if (this.pageForm.invalid) {
+      this.showToast('Page Name and Routing Name are required.', 'error');
+      return;
+    }
+
+    const val = this.pageForm.getRawValue();
+    const cleanSlug = this.normalizePageSlug(val.routeSlug);
+    if (!cleanSlug) {
+      this.showToast('Please enter a valid routing name (letters, numbers, hyphens).', 'error');
+      return;
+    }
+
+    const existing = [...this.customPages()];
+    const duplicate = existing.find(
+      (p) => p.routeSlug.toLowerCase() === cleanSlug && p.id !== val.id,
+    );
+    if (duplicate) {
+      this.showToast(`Routing name "${cleanSlug}" is already used by "${duplicate.name}".`, 'error');
+      return;
+    }
+
+    const pageId = val.id && /^\d+$/.test(val.id) ? val.id : '';
+    const nextItem: CustomPageItem = {
+      id: pageId,
+      name: val.name.trim(),
+      routeSlug: cleanSlug,
+      html: val.html || '',
+      css: val.css || '',
+      js: val.js || '',
+      isPublished: true,
+    };
+
+    await this.runTask(async () => {
+      const saved = await this.websiteData.upsertCustomPage(nextItem);
+      this.pageForm.patchValue({ id: saved.id, routeSlug: saved.routeSlug }, { emitEvent: false });
+    }, `Page "${nextItem.name}" saved at ${this.getPageRoutePath(cleanSlug)}.`);
+  }
+
+  async deletePage(page: CustomPageItem): Promise<void> {
+    if (this.pageForm.getRawValue().id === page.id) {
+      this.addNewPage();
+    }
+    await this.runTask(
+      () => this.websiteData.deleteCustomPage(page.id),
+      `Page "${page.name}" deleted.`,
+    );
+  }
+
+  copyPageRoute(routeSlug?: string): void {
+    const path = this.getPageRoutePath(routeSlug);
+    void navigator.clipboard.writeText(path);
+    this.pageRouteCopied.set(true);
+    setTimeout(() => this.pageRouteCopied.set(false), 1800);
   }
 
   async exportSettings(): Promise<void> {
